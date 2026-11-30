@@ -65,6 +65,8 @@ fun SettingsScreen(openFamily: (() -> Unit)? = null) {
     var serverStatus by remember { mutableStateOf<String?>(null) }
     var showPairQr by remember { mutableStateOf(false) }
     if (showPairQr) ConnectAnotherDeviceDialog(onDismiss = { showPairQr = false })
+    var showJoin by remember { mutableStateOf(false) }
+    if (showJoin) JoinCircleDialog(onDismiss = { showJoin = false })
     var crash by remember { mutableStateOf(CrashLog.last()) }
     var diag by remember { mutableStateOf<List<Diagnostics.Check>>(emptyList()) }
     var diagRunning by remember { mutableStateOf(false) }
@@ -129,10 +131,12 @@ fun SettingsScreen(openFamily: (() -> Unit)? = null) {
                 }
             }
         }
-        // Easiest: scan the QR code a connected device (or the server) shows.
+        // Easiest: join a circle (scan the QR code a family member's phone shows: an invite or a
+        // pairing code; or type the address and the code), or scan directly.
         val scan = app.bipplay.data.Pairing.scanner
-        if (scan != null) {
-            Button(onClick = scan) { Text("Scan QR code") }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { showJoin = true }) { Text("Join a circle") }
+            if (scan != null) OutlinedButton(onClick = scan) { Text("Scan QR code") }
         }
         Text(
             "Or type your Tailscale HTTPS address, e.g. https://myserver.tail1234.ts.net, and the token " +

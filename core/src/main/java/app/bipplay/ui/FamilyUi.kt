@@ -267,6 +267,13 @@ fun WhoIsWatching(
                 Spacer(Modifier.height(24.dp))
                 Text("Set up the home server in Settings to add family profiles.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+                // Phones: a family member can bring this phone into the circle with one scan or a code.
+                if (!onTv && app.bipplay.data.FamilyInvite.pending.collectAsState().value == null) {
+                    var joining by remember { mutableStateOf(false) }
+                    if (joining) JoinCircleDialog(onDismiss = { joining = false })
+                    Spacer(Modifier.height(12.dp))
+                    OutlinedButton(onClick = { joining = true }) { Text("Join a circle") }
+                }
             }
             Spacer(Modifier.height(36.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {

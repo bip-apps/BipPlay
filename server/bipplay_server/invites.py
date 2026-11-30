@@ -10,6 +10,10 @@
   the phone to this server by itself the first time it is on the home Wi-Fi or Tailscale
   (``POST /invites/redeem``), within 7 days, once, and opens the invited profile.
 
+Without the family page (a friend's server, or the public app from GitHub) the invite is the app
+link itself (:func:`app_link`): the parent's phone shows it as a QR code (or sends it), and the new
+phone scans it in Settings -> Home server -> Join a circle. The page is optional.
+
 Codes are long random strings (``secrets.token_urlsafe``); only their hash is stored. Many wrong
 codes lock redeeming for a while, like pairing codes.
 """
@@ -22,12 +26,52 @@ import secrets
 import tempfile
 import threading
 import time
+import urllib.parse
 from typing import Any, Optional
 
 TTL_S = 7 * 86400
 MAX_ACTIVE = 30
 LOCK_AFTER_FAILURES = 30
 LOCK_WINDOW_S = 10 * 60
+
+
+def fingerprint(raw: Optional[str]) -> Optional[str]:
+    """A certificate's SHA-256 fingerprint ("AB:CD:…" or "abcd…") -> 64 lowercase hex, or None if malformed."""
+    hexa = (raw or "").strip().replace(":", "").lower()
+    return hexa if len(hexa) == 64 and all(c in "0123456789abcdef" for c in hexa) else None
+
+
+
+def pin_applies(server: str) -> bool:
+    """A certificate fingerprint only belongs on a link to a home IP address ("Home Wi-Fi only", the
+    installer's own certificate). A name (Tailscale, a domain) has a real certificate: pinning the home
+    one there would block the phone (owner, 2026-11-30: servers can have both kinds of access)."""
+    import ipaddress
+    host = urllib.parse.urlsplit(server if "://" in server else "https://" + server).hostname or ""
+    try:
+        ipaddress.ip_address(host)
+        return True
+    except ValueError:
+        return False
+
+
+def app_link(code: str, server: str, *, kind: str = "adult", name: str = "", age: Any = None,
+             lan: Optional[str] = None, fp: Optional[str] = None) -> str:
+    """The invite as the app opens it (the format the app's FamilyInvite.parse reads):
+    ``bipplay://invite?c=<code>&s=<server, url-encoded>[&l=<home ip>][&fp=<sha256>][&k=kid&n=<name>&a=<age>]``.
+    ``fp``: a "Home Wi-Fi only" server's own certificate, so the new phone trusts exactly that one.
+    A kid's invite makes the new phone a kid's phone from the start (name and age)."""
+    q = urllib.parse.quote
+    link = f"bipplay://invite?c={q(code, safe='')}&s={q(server, safe='')}"
+    if lan:
+        link += f"&l={q(lan, safe='')}"
+    if fp and pin_applies(server):
+        link += f"&fp={fp}"
+    if kind == "kid":
+        link += f"&k=kid&n={q((name or 'Kid')[:40], safe='')}"
+        if isinstance(age, int) and not isinstance(age, bool) and 3 <= age <= 17:
+            link += f"&a={age}"
+    return link
 
 
 def _hash(code: str) -> str:

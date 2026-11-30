@@ -4,7 +4,9 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from bipplay_server.invites import Invites  # noqa: E402
+from urllib.parse import parse_qs, urlsplit  # noqa: E402
+
+from bipplay_server.invites import Invites, app_link, fingerprint  # noqa: E402
 from test_family import AUTH, client, kid_headers, make_kid  # noqa: E402,F401
 
 SERVER = "https://home.example.ts.net"
@@ -37,7 +39,6 @@ def test_invites_expire_and_work_once(tmp_path):
 def test_invite_a_new_kid_from_the_phone(client, monkeypatch):
     c, main = client
     body = {"name": "Lina", "kind": "kid", "kids": {"age": 6}, "server": SERVER}
-    assert c.post("/invites", headers=AUTH, json=body).status_code == 503        # no family page set up
     setup(main, monkeypatch)
     assert c.post("/invites", headers=AUTH, json={**body, "server": "http://x"}).status_code == 400
     r = c.post("/invites", headers=AUTH, json=body).json()
@@ -89,3 +90,64 @@ def test_share_with_a_friend_points_at_the_public_download_page(monkeypatch):
     monkeypatch.setattr(main, "INVITE_PAGE_URL", "")
     assert c.get("/share", headers=auth).json() == {"friends": None}
     assert c.get("/share").status_code in (401, 403)
+
+
+FP = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+
+
+def link_params(link):
+    assert link.startswith("bipplay://invite?")
+    return {k: v[0] for k, v in parse_qs(urlsplit(link).query).items()}
+
+
+def test_app_link_format():
+    link = app_link("abc_DEF-123456789012345", SERVER)
+    assert link == "bipplay://invite?c=abc_DEF-123456789012345&s=https%3A%2F%2Fhome.example.ts.net"
+    kid = app_link("abc_DEF-123456789012345", "https://192.168.1.20:8443", kind="kid", name="Lina B", age=6,
+                   lan="192.168.1.20", fp=FP)
+    assert kid == ("bipplay://invite?c=abc_DEF-123456789012345&s=https%3A%2F%2F192.168.1.20%3A8443&l=192.168.1.20"
+                   f"&fp={FP}&k=kid&n=Lina%20B&a=6")
+    assert "&a=" not in app_link("c" * 24, SERVER, kind="kid", name="X", age=30)      # ages outside 3-17 dropped
+    assert fingerprint(FP.upper()) == FP and fingerprint(":".join(FP[i:i + 2] for i in range(0, 64, 2))) == FP
+    assert fingerprint(FP[:-1]) is None and fingerprint(FP[:-1] + "g") is None and fingerprint("") is None
+
+
+def test_invite_without_family_page_gives_the_app_link(client, monkeypatch):
+    """No BIPPLAY_INVITE_PAGE_URL (friend's server, public app): the invite still works, as the app link."""
+    c, main = client
+    monkeypatch.setattr(main, "INVITE_PAGE_URL", "")
+    monkeypatch.setenv("BIPPLAY_LAN_ADDRESS", "")
+    r = c.post("/invites", headers=AUTH, json={"name": "Sam", "kind": "adult", "server": SERVER + "/"}).json()
+    assert r["page_url"] is None and r["url"] == r["app_link"]
+    p = link_params(r["app_link"])
+    assert p["s"] == SERVER and "fp" not in p and "k" not in p and "l" not in p
+    got = c.post("/invites/redeem", json={"code": p["c"]}).json()
+    assert got["profile"]["name"] == "Sam"
+
+
+def test_invite_links_with_page_and_fingerprint(client, monkeypatch):
+    c, main = client
+    setup(main, monkeypatch)
+    monkeypatch.setattr(main, "TLS_FINGERPRINT", FP)
+    monkeypatch.setenv("BIPPLAY_LAN_ADDRESS", "192.168.1.20")
+    body = {"name": "Lina", "kind": "kid", "kids": {"age": 6}, "server": SERVER}
+    r = c.post("/invites", headers=AUTH, json=body).json()
+    assert r["url"] == r["page_url"] and r["page_url"].startswith("https://photos.example.org/join/bipplay/")
+    p = link_params(r["app_link"])
+    # A named server (Tailscale/domain) has a real certificate: no pin on its link, even with a fingerprint set.
+    assert p["c"] == code_of(r["page_url"]) and p["s"] == SERVER and "fp" not in p and p["l"] == "192.168.1.20"
+    home = link_params(c.post("/invites", headers=AUTH, json=dict(body, server="https://192.168.1.20:7443")).json()["app_link"])
+    assert home["fp"] == FP                                       # a home IP address ("Home Wi-Fi only"): pinned
+    assert p["k"] == "kid" and p["n"] == "Lina" and p["a"] == "6"
+    assert c.get(f"/invites/page/{p['c']}", headers=PAGE).json()["fp"] == FP      # the family page can add it too
+
+
+
+def test_the_pin_only_goes_on_links_to_a_home_ip_address():
+    """A server with Home Wi-Fi AND Tailscale/domain access: the home certificate must not be pinned on a
+    link to a name (it has a real certificate), or the phone couldn't connect (owner, 2026-11-30)."""
+    from bipplay_server import invites
+    fp = "ab" * 32
+    assert f"&fp={fp}" in invites.app_link("CODE", "https://192.168.1.20:7443", fp=fp)
+    assert "&fp=" not in invites.app_link("CODE", "https://home.tail1234.ts.net", fp=fp)
+    assert "&fp=" not in invites.app_link("CODE", "https://videos.example.org", fp=fp)

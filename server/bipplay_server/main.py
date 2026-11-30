@@ -25,7 +25,8 @@ Endpoints (all require ``Authorization: Bearer <BIPPLAY_TOKEN>``):
   GET  /media/{id}/{f}  a downloaded file (signed, time-limited link from /extract; no token)
   POST /pair/code       one-time code for connecting another device (shown as a QR code)
   POST /pair            (no token) trades a valid code for the token;  GET /pair  the QR's web page
-  POST /invites, GET /invites, DELETE /invites/{id}   family invites (parent PIN)
+  POST /invites, GET /invites, DELETE /invites/{id}   family invites (parent PIN); POST answers the
+                        app link (bipplay://invite?..., shown as a QR code) and the family page link if set
   POST /invites/redeem  (no token) an invite's code -> the token and the invited profile, once
   GET  /invites/page/{code}[/app]   for the public family page only (BIPPLAY_INVITE_PAGE_TOKEN)
   Header X-BipPlay-Profile selects the profile (default "home", the original data).
@@ -61,7 +62,7 @@ from .remote import POLL_WAIT_S, RemoteHub, clean_command
 from .health import EngineHealth, Metrics, categorize, resident_bytes
 from .prefetch import PrefetchCache, Prefetcher, download, parse_hours, video_id
 from .pairing import PAGE as PAIR_PAGE, PairingCodes, pretty as pretty_code
-from .invites import Invites
+from .invites import Invites, app_link as invite_app_link, fingerprint as tls_fingerprint
 from .report import household_report
 from .ml import Embedder
 from .recommend import FeedService, JsonFile
@@ -334,16 +335,30 @@ async def pair_redeem(request: Request):
 invites = Invites(os.path.join(DATA_DIR, "invites.json"))
 INVITE_PAGE_URL = os.environ.get("BIPPLAY_INVITE_PAGE_URL", "").rstrip("/")      # e.g. https://photos.example.org
 INVITE_PAGE_TOKEN = os.environ.get("BIPPLAY_INVITE_PAGE_TOKEN", "")
+# "Home Wi-Fi only" server (own certificate, no domain): its SHA-256 fingerprint, put in invite links
+# as &fp= so the new phone trusts exactly this certificate. A malformed value is ignored (and logged).
+_TLS_FP_RAW = os.environ.get("BIPPLAY_TLS_FINGERPRINT", "").strip()
+TLS_FINGERPRINT = tls_fingerprint(_TLS_FP_RAW)
+if _TLS_FP_RAW and TLS_FINGERPRINT is None:
+    log.error("BIPPLAY_TLS_FINGERPRINT is not a SHA-256 fingerprint (64 hex characters): ignored")
+
+
+def _invite_links(code: str, profile: dict, server: str) -> tuple[str, str | None]:
+    """(app link, family page link or None). The app link always works: scanned as a QR code or opened."""
+    lan = os.environ.get("BIPPLAY_LAN_ADDRESS") or None
+    link = invite_app_link(code, server, kind=profile.get("kind") or "adult", name=profile.get("name") or "",
+                           age=(profile.get("kids") or {}).get("age"), lan=lan, fp=TLS_FINGERPRINT)
+    return link, (f"{INVITE_PAGE_URL}/join/bipplay/{code}" if INVITE_PAGE_URL else None)
 
 
 @app.post("/invites", dependencies=[Depends(require_token), Depends(suggest_limit), Depends(require_parent)])
 async def create_invite(request: Request, who_=Depends(who)):
     """A parent invites someone: {"profile": id} (existing) or {"name", "kind", "kids": {...}} (new),
-    plus "server" (this server's address as the parent's phone knows it). Answers with the link."""
+    plus "server" (this server's address as the parent's phone knows it). Answers with the links:
+    "app_link" (bipplay://invite?..., always; the parent shows it as a QR code), "page_url" (the family
+    page, only when BIPPLAY_INVITE_PAGE_URL is set) and "url" (what to send: the page, else the app link)."""
     if who_[0].get("kind") == "kid":
         raise HTTPException(status_code=403, detail="for parents")
-    if not INVITE_PAGE_URL:
-        raise HTTPException(status_code=503, detail="Invites need the family page address (BIPPLAY_INVITE_PAGE_URL).")
     body = await request.body()
     if len(body) > 16 * 1024:
         raise HTTPException(status_code=413, detail="too large")
@@ -366,7 +381,8 @@ async def create_invite(request: Request, who_=Depends(who)):
     except (json.JSONDecodeError, ValueError, TypeError) as e:
         raise HTTPException(status_code=400, detail=str(e))
     code, entry = invites.create(profile, who_[0].get("name") or "A parent", server)
-    return {"url": f"{INVITE_PAGE_URL}/join/bipplay/{code}", "invite": entry, "profile": profile}
+    link, page = _invite_links(code, profile, server)
+    return {"url": page or link, "app_link": link, "page_url": page, "invite": entry, "profile": profile}
 
 
 @app.get("/invites", dependencies=[Depends(require_token), Depends(require_parent)])
@@ -423,7 +439,8 @@ def invite_page_info(code: str):
     profile = household.registry.get(entry["profile"]) or {}
     return {"name": entry["name"], "kind": profile.get("kind") or entry["kind"],
             "age": (profile.get("kids") or {}).get("age"), "by": entry["by"], "expiresAt": entry["expiresAt"],
-            "server": entry.get("server"), "lan": os.environ.get("BIPPLAY_LAN_ADDRESS") or None}
+            "server": entry.get("server"), "lan": os.environ.get("BIPPLAY_LAN_ADDRESS") or None,
+            "fp": TLS_FINGERPRINT}
 
 
 @app.get("/invites/page/{code}/app", dependencies=[Depends(_invite_page_auth), Depends(rate_limit)])

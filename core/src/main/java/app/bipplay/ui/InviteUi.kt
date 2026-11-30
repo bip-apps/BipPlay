@@ -1,6 +1,15 @@
 package app.bipplay.ui
 
 import android.content.Intent
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -27,15 +36,19 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.bipplay.data.FamilyInvite
 import app.bipplay.data.FamilyProfile
+import app.bipplay.data.Pairing
 import app.bipplay.data.Profiles
 import app.bipplay.data.ServerClient
+import app.bipplay.data.Settings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
  * Parents: "Invite someone to BipPlay". Picks who it is for (a profile, or someone new), asks the
- * home server for a link (7 days, one phone) and opens Android's share sheet (WhatsApp, SMS…).
+ * home server for an invite (7 days, one phone) and shows it as a big QR code: the app link, scanned in
+ * BipPlay → Settings → Home server → Join a circle (no family page needed). "Send" opens Android's
+ * share sheet (WhatsApp, SMS…) for someone who isn't there.
  */
 @Composable
 fun InviteDialog(parentPin: String?, onDismiss: () -> Unit) {
@@ -48,11 +61,21 @@ fun InviteDialog(parentPin: String?, onDismiss: () -> Unit) {
     var age by remember { mutableStateOf<Int?>(null) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    var link by remember { mutableStateOf<String?>(null) }
+    var link by remember { mutableStateOf<ServerClient.Invite?>(null) }
 
-    fun share(url: String, forName: String) {
-        val text = "Hi $forName! Here is BipPlay, our family's video app (no ads). Open this link on your phone " +
-            "to install it: $url\nIt works for one phone, for 7 days."
+    fun share(invite: ServerClient.Invite, forName: String) {
+        // With the family page: its link installs the app. Without it: the app link, and how to type it.
+        val text = if (invite.pageUrl != null) {
+            "Hi $forName! Here is BipPlay, our family's video app (no ads). Open this link on your phone " +
+                "to install it: ${invite.pageUrl}\nIt works for one phone, for 7 days."
+        } else {
+            val typed = invite.code?.let {
+                "\nOr in BipPlay → Settings → Home server → Join a circle → Type a code: " +
+                    "address ${Settings.serverUrl.trimEnd('/')}, code $it"
+            } ?: ""
+            "Hi $forName! Join our family on BipPlay (no ads). With BipPlay installed, open this link on your phone: " +
+                "${invite.shareUrl}$typed\nIt works for one phone, for 7 days."
+        }
         context.startActivity(Intent.createChooser(
             Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "Send the invite",
         ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -65,9 +88,29 @@ fun InviteDialog(parentPin: String?, onDismiss: () -> Unit) {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 val done = link
                 if (done != null) {
-                    Text("Send this link (WhatsApp, SMS…). It opens a page to install BipPlay; the phone joins the family " +
-                        "by itself the first time it is on the home Wi-Fi.", style = MaterialTheme.typography.bodyMedium)
-                    Text(done, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                    // Face to face: the other phone scans this (BipPlay → Settings → Home server → Join a circle).
+                    done.appLink?.let { app ->
+                        val qr = remember(app) { Pairing.qr(app) }
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            Box(Modifier.background(Color.White).padding(8.dp)) {
+                                Image(qr, contentDescription = "Invite QR code", modifier = Modifier.size(240.dp))
+                            }
+                        }
+                        Text("On the other phone: BipPlay → Settings → Home server → Join a circle → Scan QR code.",
+                            style = MaterialTheme.typography.bodyMedium)
+                        done.code?.let { code ->
+                            Text("No camera? Type a code: address ${Settings.serverUrl.trimEnd('/')} and this code:",
+                                style = MaterialTheme.typography.bodySmall)
+                            Text(code, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                    Text(
+                        if (done.pageUrl != null) "Or send this link (WhatsApp, SMS…). It opens a page to install BipPlay; the " +
+                            "phone joins the family by itself the first time it is on the home Wi-Fi."
+                        else "Or send the invite (WhatsApp, SMS…) to someone who already has BipPlay.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Text(done.shareUrl, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
                     return@Column
                 }
                 Text("Who is it for?", style = MaterialTheme.typography.labelLarge)
@@ -113,7 +156,7 @@ fun InviteDialog(parentPin: String?, onDismiss: () -> Unit) {
         confirmButton = {
             val done = link
             if (done != null) {
-                Button(onClick = { share(done, who?.name ?: name.trim()) }) { Text("Send again") }
+                Button(onClick = { share(done, who?.name ?: name.trim()) }) { Text("Send") }
             } else {
                 Button(enabled = !busy && (who != null || name.isNotBlank()), onClick = {
                     busy = true
@@ -128,14 +171,15 @@ fun InviteDialog(parentPin: String?, onDismiss: () -> Unit) {
                                     languages = Profiles.current.value.languages, age = if (kid) age else null,
                                 ), parentPin)
                             }
-                        }.onSuccess { url ->
-                            link = url
+                        }.onSuccess { invite ->
+                            link = invite
                             Profiles.refresh()
-                            share(url, target?.name ?: name.trim())
+                            // The QR code shows first; "Send" shares it when the person isn't here.
+                            if (invite.appLink == null) share(invite, target?.name ?: name.trim())
                         }.onFailure { error = it.friendly() }
                         busy = false
                     }
-                }) { Text(if (busy) "Creating…" else "Create and send") }
+                }) { Text(if (busy) "Creating…" else "Create invite") }
             }
         },
         dismissButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text(if (link == null) "Cancel" else "Done") } },
@@ -150,7 +194,7 @@ fun FamilyInviteDialogs() {
     joined?.let { p ->
         AlertDialog(
             onDismissRequest = { FamilyInvite.joined.value = null },
-            title = { Text("Welcome to the family${if (p.id != FamilyProfile.HOME.id) ", ${p.name}" else ""}!") },
+            title = { Text(if (p.id != FamilyProfile.HOME.id) "You're in: profile ${p.name}" else "You're in the family circle!") },
             text = { Text("BipPlay is now connected to the family's home server: your likes and history follow you, " +
                 "with suggestions made for you.") },
             confirmButton = { Button(onClick = { FamilyInvite.joined.value = null }) { Text("Let's go") } },
@@ -164,4 +208,60 @@ fun FamilyInviteDialogs() {
             confirmButton = { Button(onClick = { FamilyInvite.problem.value = null }) { Text("OK") } },
         )
     }
+}
+
+/**
+ * "Join the circle at <host>?" for an invite that was scanned, opened or typed (Join a circle). On OK
+ * it is kept and tried at once: joined -> the "You're in: profile …" dialog; refused -> why; the
+ * server not reachable from here -> kept, it joins by itself on the home Wi-Fi (or Tailscale).
+ */
+@Composable
+fun InviteConfirmDialog() {
+    val offer by FamilyInvite.offered.collectAsState()
+    val current = offer ?: return
+    val scope = rememberCoroutineScope()
+    var busy by remember(current) { mutableStateOf(false) }
+    var waiting by remember(current) { mutableStateOf(false) }   // kept, not reachable yet
+    fun close() { FamilyInvite.offered.value = null }
+    AlertDialog(
+        onDismissRequest = { if (!busy) close() },
+        title = { Text(if (waiting) "Invite saved" else "Join the circle at ${current.host}?") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (waiting) {
+                    Text("The family's home server can't be reached from here right now. BipPlay works meanwhile; " +
+                        "it joins the circle by itself the first time this phone is on the home Wi-Fi (or Tailscale), " +
+                        "within 7 days. Settings → Home server → Try now.", style = MaterialTheme.typography.bodyMedium)
+                    return@Column
+                }
+                if (current.forKid) Text("This will be ${current.kidName}'s phone, with the kids rules.",
+                    style = MaterialTheme.typography.bodyMedium)
+                current.fingerprint?.let { fp ->
+                    Text("Home (pinned certificate) · ${fp.take(16)}…", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary)
+                }
+                Text("BipPlay will use this family's home server for sync, suggestions and the TV remote. " +
+                    "Only join a circle you know.", style = MaterialTheme.typography.bodySmall)
+                if (busy) CircularProgressIndicator(Modifier.size(24.dp))
+            }
+        },
+        confirmButton = {
+            if (waiting) {
+                Button(onClick = { close() }) { Text("OK") }
+            } else {
+                Button(enabled = !busy, onClick = {
+                    busy = true
+                    scope.launch {
+                        val joined = withContext(Dispatchers.IO) { runCatching { FamilyInvite.join(current) }.getOrDefault(false) }
+                        busy = false
+                        // Joined: the "You're in" dialog shows. Refused: the "didn't work" dialog says why.
+                        if (joined || FamilyInvite.problem.value != null) close() else waiting = true
+                    }
+                }) { Text("Join") }
+            }
+        },
+        dismissButton = {
+            if (!waiting) TextButton(enabled = !busy, onClick = { close() }) { Text("Cancel") }
+        },
+    )
 }

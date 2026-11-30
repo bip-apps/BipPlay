@@ -122,6 +122,7 @@ fun BipPlayApp(pendingLink: MutableStateFlow<ExternalLink?>) {
 
     // "Connect to your home server?" after scanning its QR code.
     PairingConfirmDialog()
+    InviteConfirmDialog()
     FamilyInviteDialogs()
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {

@@ -33,12 +33,12 @@ class MainActivity : ComponentActivity() {
     private val notificationPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
-    /** QR scanner for connecting to the home server. */
+    /** QR scanner for joining a circle: an invite (bipplay://invite) or a pairing code; both ask first. */
     private val qrScanner = registerForActivityResult(ScanContract()) { result ->
         val text = result.contents ?: return@registerForActivityResult // cancelled
-        val offer = Pairing.parse(text)
-        if (offer != null) Pairing.pending.value = offer
-        else android.widget.Toast.makeText(this, "That's not a BipPlay QR code", android.widget.Toast.LENGTH_LONG).show()
+        if (!app.bipplay.data.JoinCircle.offerLink(text)) {
+            android.widget.Toast.makeText(this, "That's not a BipPlay QR code", android.widget.Toast.LENGTH_LONG).show()
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -130,11 +130,10 @@ class MainActivity : ComponentActivity() {
         } ?: return
         // A parent alert (ntfy "Click"): bipplay://report opens the family report.
         if (text.startsWith("bipplay://report")) { setIntent(intent!!.putExtra("open", "report")); return }
-        // A family invite: kept, and used as soon as the home server can be reached.
+        // A family invite: "Join the circle at …?" first; then kept, and used as soon as the home server
+        // can be reached (at once if it can).
         app.bipplay.data.FamilyInvite.parse(text)?.let {
-            app.bipplay.data.FamilyInvite.accept(it)
-            android.widget.Toast.makeText(this, "Invite saved. BipPlay works now; it joins the family by itself " +
-                "the first time this phone is on the home Wi-Fi.", android.widget.Toast.LENGTH_LONG).show()
+            app.bipplay.data.FamilyInvite.offered.value = it
             return
         }
         // A pairing link (home server QR code): ask before connecting.

@@ -27,8 +27,10 @@ import java.net.InetAddress
 import java.util.concurrent.TimeUnit
 
 /**
- * A family invite (`bipplay://invite?c=<code>&s=<server>&l=<home address>[&fp=<sha256>]`, from the
- * family page). `fp`: the certificate of a "Home Wi-Fi only" server, pinned like in [Pairing].
+ * A family invite (`bipplay://invite?c=<code>&s=<server>[&l=<home address>][&fp=<sha256>][&k=kid&n=<name>&a=<age>]`,
+ * from the family page, or scanned from the QR code a parent's phone shows (Join a circle); the home
+ * server builds the same link, `app_link`). `fp`: the certificate of a "Home Wi-Fi only" server,
+ * pinned like in [Pairing].
  * BipPlay works at once without the home server; the invite is kept (encrypted) and tried when
  * the app opens, when the network changes and every ~15 minutes on Wi-Fi, until the phone reaches
  * the home server (home Wi-Fi or Tailscale). Then it gets the token, opens the invited profile
@@ -45,6 +47,7 @@ object FamilyInvite {
     data class Pending(val server: String, val code: String, val lan: String?,
                        val kidName: String? = null, val kidAge: Int? = null, val fingerprint: String? = null) {
         val forKid: Boolean get() = kidName != null
+        val host: String get() = runCatching { server.toHttpUrl().host }.getOrDefault(server)
         fun toJson(): String = JSONObject().put("s", server).put("c", code).put("l", lan ?: "")
             .put("kn", kidName ?: "").put("ka", kidAge ?: 0).put("fp", fingerprint ?: "").toString()
     }
@@ -54,6 +57,8 @@ object FamilyInvite {
 
     /** The invite waiting for the home server (null = none). */
     val pending = MutableStateFlow<Pending?>(null)
+    /** A scanned / opened / typed invite waiting for the user's OK ("Join the circle at …?"). */
+    val offered = MutableStateFlow<Pending?>(null)
     /** "Joined the family as Lina" once it worked (shown once by the app). */
     val joined = MutableStateFlow<FamilyProfile?>(null)
     /** Why the last try didn't work, when it's not just "not at home" (expired, used…). */
@@ -76,6 +81,20 @@ object FamilyInvite {
         }
     }
 
+    /** An invite code as typed (the `c=` of the link: 16 to 64 letters, digits, - and _). */
+    fun looksLikeCode(text: String): Boolean =
+        text.trim().let { c -> c.length in 16..64 && c.all { it.isLetterOrDigit() || it == '-' || it == '_' } }
+
+    /**
+     * [link] with this phone's pinned certificate for its server added (`&fp=`), when the home server
+     * didn't add it itself (no BIPPLAY_TLS_FINGERPRINT) and this phone trusts that server by its pin.
+     */
+    fun withPin(link: String, pin: String?): String {
+        val fp = CertPin.normalize(pin) ?: return link
+        if (!link.startsWith("bipplay://invite", ignoreCase = true) || Regex("[?&]fp=").containsMatchIn(link)) return link
+        return "$link&fp=$fp"
+    }
+
     /** An opened link, or null if it isn't an invite. */
     fun parse(text: String?): Pending? {
         val raw = text?.trim().orEmpty()
@@ -85,7 +104,7 @@ object FamilyInvite {
             if (k.isEmpty()) null else k to java.net.URLDecoder.decode(part.substringAfter('='), "UTF-8")
         }.toMap()
         val server = params["s"]?.toHttpUrlOrNull()?.takeIf { it.isHttps }?.toString()?.trimEnd('/') ?: return null
-        val code = params["c"]?.takeIf { it.length in 16..64 && it.all { c -> c.isLetterOrDigit() || c == '-' || c == '_' } } ?: return null
+        val code = params["c"]?.takeIf(::looksLikeCode) ?: return null
         val kidName = params["n"]?.trim()?.take(40)?.takeIf { params["k"] == "kid" && it.isNotEmpty() }
             ?: if (params["k"] == "kid") "Kid" else null
         // A malformed fingerprint refuses the invite (never used silently without it).
@@ -100,6 +119,21 @@ object FamilyInvite {
      * locked (leaving it needs a parent PIN, checked by the home server), until it joins.
      */
     fun accept(invite: Pending) {
+        keep(invite)
+        tryNow()
+    }
+
+    /**
+     * Join a circle (the user said OK): keeps the invite and tries it at once. True = joined (the
+     * "Welcome" dialog shows the profile); false = refused ([problem] says why) or the server can't be
+     * reached from here yet (kept, tried again by itself, like an opened invite).
+     */
+    suspend fun join(invite: Pending): Boolean {
+        keep(invite)
+        return attempt()
+    }
+
+    private fun keep(invite: Pending) {
         SecureStore.put(appContext, KEY, invite.toJson())
         pending.value = invite
         problem.value = null
@@ -112,7 +146,6 @@ object FamilyInvite {
             Profiles.switchTo(kid)
         }
         schedule()
-        tryNow()
     }
 
     fun forget() {

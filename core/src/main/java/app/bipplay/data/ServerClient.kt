@@ -317,12 +317,27 @@ object ServerClient {
     /** The public "for friends" download page (apps with no link to this home), or null. */
     fun friendsPage(): String? = execute(request("/share")).optString("friends").takeIf { it.startsWith("https://") }
 
-    fun createInvite(profileId: String?, newProfile: FamilyProfile?, parentPin: String?): String {
+    /**
+     * A new invite. [appLink]: `bipplay://invite?…` (shown as a QR code; null from an older server);
+     * [pageUrl]: the family page link (null when the server has no family page); [shareUrl]: what to send.
+     */
+    data class Invite(val shareUrl: String, val appLink: String?, val pageUrl: String?) {
+        /** The invite code, for typing it in "Join a circle" (from the app link). */
+        val code: String? get() = appLink?.let { FamilyInvite.parse(it)?.code }
+    }
+
+    fun createInvite(profileId: String?, newProfile: FamilyProfile?, parentPin: String?): Invite {
         val o = newProfile?.toJson()?.apply { remove("id"); remove("hasPin"); remove("stars") } ?: JSONObject().put("profile", profileId)
         o.put("server", Settings.serverUrl.trimEnd('/'))
         val b = request("/invites").post(o.toString().toRequestBody("application/json".toMediaType()))
         parentPin?.takeIf { it.isNotEmpty() }?.let { b.header("X-BipPlay-Parent-Pin", it) }
-        return execute(b).getString("url")
+        val json = execute(b)
+        // The server adds &fp= when it knows its certificate; else this phone's pin for it (same server).
+        val host = runCatching { Settings.serverUrl.toHttpUrl().host }.getOrNull()
+        val app = json.optString("app_link").takeIf { it.startsWith("bipplay://invite") }
+            ?.let { FamilyInvite.withPin(it, host?.let(Settings::pinFor)) }
+        val page = json.optString("page_url").takeIf { it.startsWith("https://") }
+        return Invite(page ?: app ?: json.getString("url"), app, page)
     }
 
     fun kidsUnblock(key: String, parentPin: String?) {

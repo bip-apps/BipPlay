@@ -41,7 +41,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** "Connect to <server>?" after scanning a QR code or opening a pairing link. */
+/** "Join the circle at <server>?" after scanning a QR code, opening a pairing link or typing a code. */
 @Composable
 fun PairingConfirmDialog() {
     val offer by Pairing.pending.collectAsState()
@@ -52,7 +52,7 @@ fun PairingConfirmDialog() {
     var error by remember(current) { mutableStateOf<String?>(null) }
     AlertDialog(
         onDismissRequest = { if (!busy) Pairing.pending.value = null },
-        title = { Text("Connect to your home server?") },
+        title = { Text("Join the circle at ${current.host}?") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(current.host, fontWeight = FontWeight.SemiBold)
@@ -79,11 +79,13 @@ fun PairingConfirmDialog() {
                     busy = false
                     result.onSuccess {
                         Pairing.pending.value = null
-                        Toast.makeText(context, "Connected to ${current.host}", Toast.LENGTH_SHORT).show()
+                        // Say which profile this device is on now (the family's profiles come with the circle).
+                        runCatching { Profiles.refresh() }
+                        Toast.makeText(context, "You're in: profile ${Profiles.current.value.name}", Toast.LENGTH_LONG).show()
                         SyncManager.syncNow()
                     }.onFailure { error = it.friendly() }
                 }
-            }) { Text("Connect") }
+            }) { Text("Join") }
         },
         dismissButton = {
             TextButton(enabled = !busy, onClick = { Pairing.pending.value = null }) { Text("Cancel") }

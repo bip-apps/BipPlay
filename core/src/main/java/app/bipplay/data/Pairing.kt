@@ -148,23 +148,43 @@ object Pairing {
      * TV on the home Wi-Fi without Tailscale: only the server's home address (e.g. 192.168.1.20) and
      * the code are typed. The server's name comes from its certificate (must be a valid, trusted
      * Tailscale certificate, *.ts.net); from then on every call checks the certificate against
-     * that name as usual and reaches it at the home address.
+     * that name as usual and reaches it at the home address. A "Home Wi-Fi only" server comes with
+     * its certificate's fingerprint (https://192.168.1.20:8443#fp=…) and is reached there directly.
      */
     fun redeemOnHomeNetwork(address: String, code: String) {
-        // "Home Wi-Fi only" server: the address comes with its certificate's fingerprint
-        // (https://192.168.1.20:8443#fp=…); the server is reached by its home address directly.
+        val (plain, _) = splitPinnedAddress(address) ?: throw IOException("The fingerprint after #fp= is not valid")
+        if (!isPrivateIpv4(hostOf(plain))) throw IOException("Use the server's home address, like 192.168.1.20")
+        val target = resolveAddress(address)
+        redeem(Offer(target.server, normalize(code), target.lan, target.fingerprint))
+    }
+
+    /** Where a typed address leads: the server's https address, its home IP (tried first) and its pin. */
+    data class Target(val server: String, val lan: String?, val fingerprint: String?)
+
+    /** "https://192.168.1.20:8443/x" -> "192.168.1.20". */
+    private fun hostOf(address: String): String =
+        address.trim().removePrefix("https://").removePrefix("http://").substringBefore('/').substringBefore(':')
+
+    /**
+     * A typed server address -> [Target]. Blocking for a bare home address (it asks the server its name).
+     * - `https://myserver.tail1234.ts.net` (https:// may be left out): used as typed.
+     * - `https://192.168.1.20:8443#fp=<sha256>` ("Home Wi-Fi only"): reached directly, that certificate pinned.
+     * - `192.168.1.20[:port]` (home Wi-Fi without Tailscale, port 8474 by default): the server's name
+     *   comes from its trusted Tailscale certificate, and the home address is tried first.
+     */
+    fun resolveAddress(address: String): Target {
         val (plain, fp) = splitPinnedAddress(address) ?: throw IOException("The fingerprint after #fp= is not valid")
-        if (fp != null) {
-            val ip = plain.removePrefix("https://").substringBefore(':').substringBefore('/')
-            if (!isPrivateIpv4(ip)) throw IOException("Use the server's home address, like 192.168.1.20")
-            val server = if (plain.startsWith("https://")) plain else "https://$plain"
-            redeem(Offer(server, normalize(code), null, fp))
-            return
+        val ip = hostOf(plain)
+        if (plain.startsWith("http://", ignoreCase = true) && (fp != null || !isPrivateIpv4(ip))) {
+            throw IOException("The address must start with https://")
         }
-        val raw = address.trim().removePrefix("https://").removePrefix("http://").trimEnd('/')
-        val ip = raw.substringBefore(':')
-        val port = raw.substringAfter(':', "8474").toIntOrNull() ?: 8474
-        if (!isPrivateIpv4(ip)) throw IOException("Use the server's home address, like 192.168.1.20")
+        val bare = plain.removePrefix("https://").removePrefix("http://").trimEnd('/')
+        if (bare.isBlank()) throw IOException("Type the server address")
+        if (fp != null || !isPrivateIpv4(ip)) {
+            val url = "https://$bare".toHttpUrlOrNull() ?: throw IOException("This isn't a server address")
+            return Target(url.newBuilder().encodedPath("/").query(null).build().toString().trimEnd('/'), null, fp)
+        }
+        val port = bare.substringBefore('/').substringAfter(':', "8474").toIntOrNull() ?: 8474
         var name: String? = null
         val probe = Http.client.newBuilder()
             .hostnameVerifier { _, session ->
@@ -180,7 +200,7 @@ object Pairing {
         runCatching { probe.newCall(Request.Builder().url(url).build()).execute().close() }
             .onFailure { if (name == null) throw IOException("No BipPlay server at $ip:$port (${it.message})") }
         val host = name ?: throw IOException("No BipPlay server at $ip:$port")
-        redeem(Offer("https://$host:$port", normalize(code), ip))
+        return Target("https://$host:$port", ip, null)
     }
 
     /** The QR content another device scans to join this device's server. */
