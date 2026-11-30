@@ -1,0 +1,866 @@
+package app.bipplay.ui
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Settings as SettingsGear
+import kotlinx.coroutines.delay
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.bipplay.data.FamilyProfile
+import app.bipplay.data.KidsCatalog
+import app.bipplay.data.Profiles
+import app.bipplay.data.ResultItem
+import app.bipplay.data.ServerClient
+import app.bipplay.data.Settings
+import app.bipplay.data.SubscriptionStore
+import app.bipplay.data.YouTube
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** Profile pictures to choose from (one emoji each). */
+private val ProfileEmojis = listOf(
+    "🦊", "🐼", "🦁", "🐯", "🐨", "🐸", "🦄", "🐬", "🦖", "🐙", "🦋", "🐝",
+    "🚀", "⚽", "🎨", "🎸", "🎮", "📚", "🌈", "⭐", "🍕", "🌻", "👑", "🤖",
+)
+
+private val ProfileColors = listOf("#4EE9FA", "#AB8BFF", "#93E6C0", "#FFB86B", "#FF6B9A", "#6BA8FF")
+
+private fun parseColor(hex: String): Color =
+    runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrDefault(Color(0xFF4EE9FA))
+
+/** A coloured circle with the profile's initial. */
+@Composable
+fun ProfileAvatar(profile: FamilyProfile, size: Dp = 48.dp, highlighted: Boolean = false) {
+    Box(
+        Modifier.size(size).clip(CircleShape).background(parseColor(profile.color))
+            .border(if (highlighted) 4.dp else 0.dp, Color.White, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (!profile.avatar.isNullOrBlank() && !profile.isGuest) {
+            Text(profile.avatar, fontSize = (size.value * 0.52f).sp)
+        } else if (profile.isGuest) {
+            androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Default.Person, contentDescription = null,
+                tint = Color(0xFF071526), modifier = Modifier.size(size * 0.55f))
+        } else {
+            Text(profile.initial, color = Color(0xFF071526), fontWeight = FontWeight.Bold,
+                fontSize = (size.value * 0.45f).sp)
+        }
+    }
+}
+
+/**
+ * PIN entry with big digit buttons: works with a TV remote (arrows + OK) and with touch.
+ * [check] runs off the main thread and returns true if the PIN is right.
+ */
+@Composable
+fun PinDialog(title: String, onDismiss: () -> Unit, check: suspend (String) -> Boolean, onSuccess: (String) -> Unit) {
+    var pin by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    fun submit() {
+        if (pin.length < 4 || busy) return
+        busy = true
+        scope.launch {
+            val ok = runCatching { withContext(Dispatchers.IO) { check(pin) } }.getOrElse {
+                error = "Home server unreachable: ${it.friendly()}"; null
+            }
+            busy = false
+            when (ok) {
+                true -> onSuccess(pin)
+                false -> { error = "Wrong PIN"; pin = "" }
+                null -> Unit
+            }
+        }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                Text(if (pin.isEmpty()) "Enter PIN" else "•".repeat(pin.length), fontSize = 28.sp,
+                    modifier = Modifier.padding(bottom = 8.dp))
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9"), listOf("⌫", "0", "OK"))
+                    .forEach { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(4.dp)) {
+                            row.forEach { key ->
+                                PinKey(key) {
+                                    error = null
+                                    when (key) {
+                                        "⌫" -> pin = pin.dropLast(1)
+                                        "OK" -> submit()
+                                        else -> if (pin.length < 8) pin += key
+                                    }
+                                }
+                            }
+                        }
+                    }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+@Composable
+private fun PinKey(label: String, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    Box(
+        Modifier.size(64.dp).clip(RoundedCornerShape(14.dp))
+            .background(if (focused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainer)
+            .onFocusChanged { focused = it.isFocused }
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, fontSize = 22.sp, color = if (focused) Color(0xFF071526) else MaterialTheme.colorScheme.onSurface)
+    }
+}
+
+/**
+ * "Who's watching?": the page BipPlay opens on. Everyone's profile, a Guest (fresh and nothing
+ * kept), Add profile and Settings. A profile with a PIN asks for it; leaving a kid profile needs
+ * a parent PIN (Guest too, so a kid can't step out of their rules).
+ */
+@Composable
+fun WhoIsWatching(
+    onDone: () -> Unit,
+    onCancel: (() -> Unit)? = null,
+    onSettings: (() -> Unit)? = null,
+    onAddProfile: (() -> Unit)? = null,
+    /** Phone: the "Open BipPlay on this page" switch. */
+    showStartToggle: Boolean = false,
+) {
+    val profiles by Profiles.all.collectAsState()
+    val current by Profiles.current.collectAsState()
+    var asking by remember { mutableStateOf<FamilyProfile?>(null) }
+    var askAtStart by remember { mutableStateOf(Settings.askProfileAtStart) }
+    LaunchedEffect(Unit) { Profiles.refresh() }
+    val hour = remember { java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) }
+    val greeting = when (hour) {
+        in 5..11 -> "Good morning ☀️"
+        in 12..17 -> "Good afternoon 🌤️"
+        in 18..21 -> "Good evening 🌆"
+        else -> "Good night 🌙"
+    }
+    // On a TV with kids in the family, a grown-up's profile needs the parent PIN (owner, 2026-11-30:
+    // kids picked Dad's profile on the TV, where no kids rules apply). Phones are personal: unchanged.
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val onTv = remember { context.getSystemService(android.app.UiModeManager::class.java)?.currentModeType ==
+        android.content.res.Configuration.UI_MODE_TYPE_TELEVISION }
+    val parentPin by Profiles.parentPinSet.collectAsState()
+    val everyoneNow by Profiles.all.collectAsState()
+    fun guarded(p: FamilyProfile) = onTv && Settings.tvGuardGrownUps && parentPin && !p.isKid && !p.isGuest &&
+        everyoneNow.any { it.isKid }
+    fun pick(p: FamilyProfile) {
+        val leavingKid = current.isKid && p.id != current.id
+        if (leavingKid || p.hasPin || guarded(p)) asking = p else { Profiles.switchTo(p); onDone() }
+    }
+
+    Box(
+        Modifier.fillMaxSize()
+            .background(Brush.verticalGradient(listOf(Color(0xFF0A1022), Color(0xFF1A1745), Color(0xFF0A1022))))
+            // The page covers the app: taps on empty space must not reach what is behind it.
+            .pointerInput(Unit) { detectTapGestures { } },
+    ) {
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 40.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Text("BipPlay", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary, letterSpacing = 2.sp)
+            Spacer(Modifier.height(18.dp))
+            Text(greeting, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(4.dp))
+            Text("Who's watching?", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold,
+                color = Color.White)
+            if (!current.isKid) UpdateBanner(Modifier.padding(top = 20.dp))
+            Spacer(Modifier.height(32.dp))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(18.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                profiles.filter { !it.isGuest }.forEach { p ->
+                    val subtitle = when {
+                        p.isKid -> (if (p.stars > 0) "⭐ ${p.stars} · " else "") + "Kids" + (p.age?.let { " · $it" } ?: "")
+                        p.hasPin -> "🔒 PIN"
+                        else -> null
+                    }
+                    ProfileTile(p.name, subtitle, isCurrent = p.id == current.id, onClick = { pick(p) }) { highlighted ->
+                        ProfileAvatar(p, 84.dp, highlighted = highlighted)
+                    }
+                }
+                ProfileTile("Guest", "Private", isCurrent = current.isGuest, onClick = { pick(FamilyProfile.GUEST) }) { highlighted ->
+                    ProfileAvatar(FamilyProfile.GUEST, 84.dp, highlighted = highlighted)
+                }
+                if (onAddProfile != null && !current.isKid && Settings.serverConfigured) {
+                    ProfileTile("Add profile", null, isCurrent = false, onClick = onAddProfile) { highlighted ->
+                        Box(
+                            Modifier.size(84.dp).clip(CircleShape)
+                                .border(if (highlighted) 4.dp else 2.dp, Color.White.copy(alpha = if (highlighted) 1f else 0.4f), CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) { Text("+", fontSize = 40.sp, color = Color.White.copy(alpha = 0.85f)) }
+                    }
+                }
+            }
+            if (!Settings.serverConfigured) {
+                Spacer(Modifier.height(24.dp))
+                Text("Set up the home server in Settings to add family profiles.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+            }
+            Spacer(Modifier.height(36.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                // Settings can change rules, so a kid profile doesn't get the button here.
+                if (onSettings != null && !current.isKid) {
+                    OutlinedButton(onClick = onSettings) {
+                        androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Default.SettingsGear, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Settings")
+                    }
+                }
+                onCancel?.let { OutlinedButton(onClick = it) { Text("Cancel") } }
+            }
+            if (showStartToggle) {
+                Spacer(Modifier.height(20.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Open BipPlay on this page", style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.width(12.dp))
+                    androidx.compose.material3.Switch(checked = askAtStart, onCheckedChange = {
+                        askAtStart = it
+                        Settings.askProfileAtStart = it
+                    })
+                }
+            }
+        }
+    }
+
+    asking?.let { p ->
+        val leavingKid = current.isKid && p.id != current.id
+        PinDialog(
+            title = if (leavingKid) "Parent PIN to leave ${current.name}'s profile"
+                else if (!p.hasPin) "Parent PIN for ${p.name}" else "PIN for ${p.name}",
+            onDismiss = { asking = null },
+            // Leaving a kid profile: the kid has no PIN of its own, so only a parent PIN opens it.
+            check = { pin -> ServerClient.unlockProfile(if (leavingKid) current.id else p.id, pin) },
+            onSuccess = { asking = null; Profiles.switchTo(p); onDone() },
+        )
+    }
+}
+
+/** One choice on "Who's watching?": works with touch and with a TV remote (focus = highlighted). */
+@Composable
+private fun ProfileTile(
+    name: String,
+    subtitle: String?,
+    isCurrent: Boolean,
+    onClick: () -> Unit,
+    avatar: @Composable (highlighted: Boolean) -> Unit,
+) {
+    var focused by remember { mutableStateOf(false) }
+    Column(
+        Modifier.width(104.dp).clip(RoundedCornerShape(18.dp))
+            .background(if (focused) Color.White.copy(alpha = 0.10f) else Color.Transparent)
+            .onFocusChanged { focused = it.isFocused }
+            .clickable(onClick = onClick)
+            .padding(vertical = 10.dp, horizontal = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        avatar(focused || isCurrent)
+        Spacer(Modifier.height(8.dp))
+        Text(name, style = MaterialTheme.typography.titleSmall, color = Color.White, maxLines = 1,
+            fontWeight = if (focused || isCurrent) FontWeight.Bold else FontWeight.Normal,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        subtitle?.let {
+            Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1)
+        }
+        if (isCurrent) Text("Last here", style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/**
+ * A short "Welcome, <name>!" after someone picks their profile: their avatar, their name and a
+ * greeting for the time of day (kids: a playful line, in French for a French-only profile).
+ * Goes away by itself after a moment, or with a tap. Put it on top of the whole app.
+ */
+@Composable
+fun WelcomeOverlay() {
+    val who by Profiles.welcome.collectAsState()
+    var shown by remember { mutableStateOf<FamilyProfile?>(null) }
+    var visible by remember { mutableStateOf(false) }
+    LaunchedEffect(who) {
+        val p = who ?: return@LaunchedEffect
+        shown = p
+        visible = true
+        delay(2600)
+        visible = false
+        delay(400)
+        Profiles.welcome.value = null
+    }
+    val p = shown ?: return
+    val (title, line) = remember(p) { welcomeText(p) }
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(tween(300)) + scaleIn(tween(400), initialScale = 0.85f),
+        exit = fadeOut(tween(350)),
+    ) {
+        Box(
+            Modifier.fillMaxSize().background(Color(0xEB070C18))
+                .pointerInput(Unit) { detectTapGestures { visible = false } },
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(Modifier.padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                ProfileAvatar(p, 128.dp, highlighted = true)
+                Spacer(Modifier.height(24.dp))
+                Text(title, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold,
+                    color = Color.White, textAlign = TextAlign.Center)
+                Spacer(Modifier.height(10.dp))
+                Text(line, style = MaterialTheme.typography.titleMedium, color = Color(0xFFB8C4D9),
+                    textAlign = TextAlign.Center)
+            }
+        }
+    }
+}
+
+private fun welcomeText(p: FamilyProfile): Pair<String, String> {
+    val name = p.name.trim()
+    val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+    val french = p.languages.isNotEmpty() && p.languages.all { it.equals("FR", ignoreCase = true) }
+    if (p.isGuest) return "Welcome! 👋" to "Guest mode · nothing you watch is saved"
+    if (p.isKid) {
+        val topic = p.topics.randomOrNull()?.let { KidsCatalog.topicLabel(it, french).lowercase() }
+        return if (french) {
+            (if (name.isEmpty()) "Salut ! 👋" else "Salut $name ! 👋") to when {
+                hour >= 19 -> "Un petit moment avant de dormir ? 🌙"
+                topic != null -> "Prêt pour un peu de $topic ? 🚀"
+                else -> "C'est parti pour découvrir des choses ! 🚀"
+            }
+        } else {
+            (if (name.isEmpty()) "Hi there! 👋" else "Hi $name! 👋") to when {
+                hour >= 19 -> "Something fun before bed? 🌙"
+                topic != null -> "Ready for some $topic? 🚀"
+                else -> "Let's discover something fun! 🚀"
+            }
+        }
+    }
+    val greeting = when (hour) {
+        in 5..11 -> "Good morning"
+        in 12..17 -> "Good afternoon"
+        else -> "Good evening"
+    }
+    // The original "home" profile is often renamed (it is someone's): greet by name unless it is still "Home".
+    val title = if (name.isEmpty() || name.equals("Home", ignoreCase = true)) "Welcome back!" else "Welcome back, $name"
+    return title to "$greeting · For you is ready"
+}
+
+/** Full-screen stop for kids (bedtime / time used up). A parent can unlock with the PIN. */
+@Composable
+fun KidLockScreen(reason: String) {
+    var parent by remember { mutableStateOf(false) }
+    val profiles by Profiles.all.collectAsState()
+    Column(
+        Modifier.fillMaxSize().background(Color(0xFF070C18)).padding(32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        if (Bip.enabled) {
+            // Bip says goodbye (a yawn at bedtime, a wave when today's time is used up).
+            LaunchedEffect(reason) { Bip.timeUp(bedtime = reason.contains("Bedtime", ignoreCase = true)) }
+            BipCompanion(size = 150)
+        } else Text("🌙", fontSize = 72.sp)
+        Spacer(Modifier.height(16.dp))
+        Text(reason, style = MaterialTheme.typography.headlineSmall, color = Color.White, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(32.dp))
+        OutlinedButton(onClick = { parent = true }) { Text("Parent") }
+    }
+    if (parent) PinDialog(
+        title = "Parent PIN",
+        onDismiss = { parent = false },
+        check = { pin -> ServerClient.unlockProfile(Profiles.currentId, pin) },
+        onSuccess = {
+            parent = false
+            Profiles.kidLock.value = null
+            profiles.firstOrNull { it.id == "home" }?.let(Profiles::switchTo)
+        },
+    )
+}
+
+// ------------------------------------------------------------------ Settings → Family
+
+/** Family profiles and Kids mode settings (parents). */
+@Composable
+fun FamilyScreen() {
+    val profiles by Profiles.all.collectAsState()
+    val pinSet by Profiles.parentPinSet.collectAsState()
+    var parentPin by remember { mutableStateOf<String?>(null) }
+    var editing by remember { mutableStateOf<FamilyProfile?>(null) }
+    var message by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) { Profiles.refresh() }
+
+    if (!Settings.serverConfigured) {
+        EmptyMessage("Family profiles live on your home server. Set it up in Settings first.")
+        return
+    }
+    if (pinSet && parentPin == null) {
+        PinDialog(
+            title = "Parent PIN",
+            onDismiss = {},
+            check = { pin -> ServerClient.unlockProfile("home", pin) },
+            onSuccess = { parentPin = it },
+        )
+        return
+    }
+    editing?.let { p ->
+        ProfileEditor(p, parentPin, onClose = { saved ->
+            editing = null
+            if (saved != null) message = "Saved ${saved.name}."
+        })
+        return
+    }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Family", style = MaterialTheme.typography.headlineSmall)
+        Text("Each person has their own likes, history, interests and recommendations. " +
+            "Kids can search and watch what's fine for them; anything doubtful waits for your OK " +
+            "(Ask a parent). Channels you add always play. Daily limit and bedtime are set here.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (!pinSet) Text("Tip: give your own profile a PIN so kids can't change these settings.",
+            color = MaterialTheme.colorScheme.primary)
+        message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+        profiles.forEach { p ->
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                .clickable { editing = p }.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                ProfileAvatar(p, 44.dp)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(p.name, style = MaterialTheme.typography.titleMedium)
+                    Text(buildString {
+                        append(if (p.isKid) "Kid" else "Adult")
+                        if (p.hasPin) append(" · PIN")
+                        if (p.isKid) {
+                            p.age?.let { append(" · age $it") }
+                            append(" · ${p.allowedChannels.size} channels")
+                            KidsCatalog.picks(p).size.takeIf { it > 0 }?.let { append(" + $it picks") }
+                            if (p.dailyMinutes > 0) append(" · ${p.dailyMinutes} min/day")
+                            if (p.bedtimeFrom != null) append(" · bedtime ${p.bedtimeFrom}")
+                        }
+                    }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Text("Edit", color = MaterialTheme.colorScheme.primary)
+            }
+        }
+        Button(onClick = { editing = FamilyProfile(id = "", name = "", kind = "kid", color = ProfileColors[profiles.size % ProfileColors.size]) }) {
+            Text("Add a profile")
+        }
+        var inviting by remember { mutableStateOf(false) }
+        OutlinedButton(onClick = { inviting = true }) { Text("Invite someone to BipPlay") }
+        Text("A link to install BipPlay on their phone (WhatsApp, SMS…). It works at once, anywhere; it joins " +
+            "the family by itself the first time it's on the home Wi-Fi.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (inviting) InviteDialog(parentPin) { inviting = false }
+        // Others (owner, 2026-11-30): the app with no link to this home; they can set up their own server.
+        ShareWithFriendButton()
+    }
+}
+
+/** "Share BipPlay with a friend": a link to the public download page (no invite, no access to this home). */
+@Composable
+fun ShareWithFriendButton() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    OutlinedButton(onClick = {
+        scope.launch {
+            val url = withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching { ServerClient.friendsPage() }.getOrNull()?.also { Settings.friendsPage = it }
+            } ?: Settings.friendsPage.takeIf { it.isNotBlank() }
+            if (url == null) {
+                android.widget.Toast.makeText(context, "Needs the home server once (home Wi-Fi), then it works anywhere.",
+                    android.widget.Toast.LENGTH_LONG).show()
+                return@launch
+            }
+            context.startActivity(android.content.Intent.createChooser(
+                android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT,
+                    "BipPlay: videos with no ads, a safe kids mode and offline copies, for Android phones and Fire TV. " +
+                        "Free, no account, no tracking: $url"),
+                "Share BipPlay"))
+        }
+    }) { Text("Share BipPlay with a friend") }
+    Text("For people outside the family: the app on its own, with no access to this home. They can set up " +
+        "their own server later for the extras.",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@Composable
+private fun ProfileEditor(original: FamilyProfile, parentPin: String?, onClose: (FamilyProfile?) -> Unit) {
+    var p by remember { mutableStateOf(original) }
+    var newPin by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val isHome = original.id == "home"
+
+    fun save() {
+        if (p.name.isBlank()) { error = "Please enter a name"; return }
+        if (newPin.isNotEmpty() && (newPin.length !in 4..8 || !newPin.all(Char::isDigit))) { error = "PIN: 4 to 8 digits"; return }
+        busy = true
+        scope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) { ServerClient.saveFamilyProfile(p, parentPin, newPin.ifEmpty { null }) }
+            }.onSuccess { saved ->
+                Profiles.refresh()
+                onClose(saved)
+            }.onFailure { error = it.friendly() }
+            busy = false
+        }
+    }
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            ProfileAvatar(p, 56.dp)
+            Spacer(Modifier.width(12.dp))
+            Text(if (original.id.isEmpty()) "New profile" else "Edit ${original.name}", style = MaterialTheme.typography.headlineSmall)
+        }
+        RemoteTextField(value = p.name, onValueChange = { p = p.copy(name = it.take(40)) }, label = { Text("Name") },
+            singleLine = true, modifier = Modifier.fillMaxWidth())
+        if (!isHome) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = !p.isKid, onClick = { p = p.copy(kind = "adult") }, label = { Text("Adult") }, colors = activeChipColors())
+            FilterChip(selected = p.isKid, onClick = { p = p.copy(kind = "kid") }, label = { Text("Kid") }, colors = activeChipColors())
+        }
+        Text("Colour", style = MaterialTheme.typography.labelLarge)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            ProfileColors.forEach { c ->
+                Box(Modifier.size(36.dp).clip(CircleShape).background(parseColor(c))
+                    .border(if (p.color == c) 3.dp else 0.dp, Color.White, CircleShape)
+                    .clickable { p = p.copy(color = c) })
+            }
+        }
+        Text("Picture", style = MaterialTheme.typography.labelLarge)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // The initial on the colour, or one emoji (kids love choosing theirs).
+            Box(Modifier.size(44.dp).clip(CircleShape).background(parseColor(p.color))
+                .border(if (p.avatar == null) 3.dp else 0.dp, Color.White, CircleShape)
+                .clickable { p = p.copy(avatar = null) }, contentAlignment = Alignment.Center) {
+                Text(p.initial, color = Color(0xFF071526), fontWeight = FontWeight.Bold)
+            }
+            ProfileEmojis.forEach { e ->
+                Box(Modifier.size(44.dp).clip(CircleShape).background(parseColor(p.color).copy(alpha = 0.35f))
+                    .border(if (p.avatar == e) 3.dp else 0.dp, Color.White, CircleShape)
+                    .clickable { p = p.copy(avatar = e) }, contentAlignment = Alignment.Center) {
+                    Text(e, fontSize = 22.sp)
+                }
+            }
+        }
+        Text("Languages of the videos", style = MaterialTheme.typography.labelLarge)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("EN" to "English", "FR" to "Français", "AR" to "العربية", "KAB" to "Taqbaylit").forEach { (code, label) ->
+                val on = code in p.languages
+                FilterChip(selected = on, colors = activeChipColors(), label = { Text(label) }, onClick = {
+                    p = p.copy(languages = if (on) p.languages - code else p.languages + code)
+                })
+            }
+        }
+        RemoteTextField(
+            value = newPin, onValueChange = { newPin = it.filter(Char::isDigit).take(8) },
+            label = { Text(if (original.hasPin) "New PIN (leave empty to keep)" else "PIN (optional, 4–8 digits)") },
+            singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        if (p.isKid) KidRulesEditor(p) { p = it }
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Button(onClick = ::save, enabled = !busy) { Text(if (busy) "Saving…" else "Save") }
+            OutlinedButton(onClick = { onClose(null) }) { Text("Cancel") }
+            if (!isHome && original.id.isNotEmpty()) TextButton(onClick = { confirmDelete = true }) {
+                Text("Delete", color = MaterialTheme.colorScheme.error)
+            }
+        }
+    }
+    if (confirmDelete) AlertDialog(
+        onDismissRequest = { confirmDelete = false },
+        title = { Text("Delete ${original.name}?") },
+        text = { Text("Their likes, history and recommendations on the home server are no longer used.") },
+        confirmButton = {
+            Button(onClick = {
+                confirmDelete = false
+                scope.launch {
+                    runCatching { withContext(Dispatchers.IO) { ServerClient.deleteFamilyProfile(original.id, parentPin) } }
+                        .onSuccess { Profiles.refresh(); onClose(null) }
+                        .onFailure { error = it.friendly() }
+                }
+            }) { Text("Delete") }
+        },
+        dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
+    )
+}
+
+/** How strict BipPlay is with videos from channels nobody added (the home server decides). */
+@Composable
+private fun KidLevelEditor(p: FamilyProfile, onChange: (FamilyProfile) -> Unit) {
+    val byAge = when (val a = p.age) { null -> "kid"; in 0..6 -> "little"; in 7..12 -> "kid"; else -> "older" }
+    val level = p.level ?: byAge
+    Text("Other videos", style = MaterialTheme.typography.labelLarge)
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = p.level == null, onClick = { onChange(p.copy(level = null)) },
+                label = { Text("From the age") }, colors = activeChipColors())
+            FilterChip(selected = p.level == "little", onClick = { onChange(p.copy(level = "little")) },
+                label = { Text("Little (3-6)") }, colors = activeChipColors())
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = p.level == "kid", onClick = { onChange(p.copy(level = "kid")) },
+                label = { Text("Kid (7-12)") }, colors = activeChipColors())
+            FilterChip(selected = p.level == "older", onClick = { onChange(p.copy(level = "older")) },
+                label = { Text("Older (13+)") }, colors = activeChipColors())
+        }
+    }
+    Text(
+        when (level) {
+            "little" -> "Only videos clearly made for young kids play at once. Anything else: Ask a parent."
+            "older" -> "Most videos play. Only clearly doubtful ones wait for your OK."
+            else -> "Videos play unless there's a reason to doubt them (a scary or violent title, a bad thumbnail…); those wait for your OK."
+        } + " Adult content and horror are always refused.",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+/** Age, BipPlay picks for that age, and the topics the kid likes. */
+@Composable
+private fun KidSuggestionsEditor(p: FamilyProfile, onChange: (FamilyProfile) -> Unit) {
+    var ageOpen by remember { mutableStateOf(false) }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Age", style = MaterialTheme.typography.labelLarge)
+        Box {
+            OutlinedButton(onClick = { ageOpen = true }) { Text(p.age?.let { "$it years" } ?: "Not set") }
+            DropdownMenu(expanded = ageOpen, onDismissRequest = { ageOpen = false }) {
+                DropdownMenuItem(text = { Text("Not set") }, onClick = { ageOpen = false; onChange(p.copy(age = null)) })
+                (3..17).forEach { a ->
+                    DropdownMenuItem(text = { Text("$a years") }, onClick = { ageOpen = false; onChange(p.copy(age = a)) })
+                }
+            }
+        }
+    }
+    KidLevelEditor(p, onChange)
+    val age = p.age
+    if (age == null) {
+        Text("Set the age and BipPlay suggests kid-safe channels for it (science, animals, drawing, " +
+            "stories…), in the languages chosen above. You can remove any of them.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        return
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Checkbox(checked = p.suggestions, onCheckedChange = { onChange(p.copy(suggestions = it)) })
+        Text("BipPlay picks for age $age", Modifier.clickable { onChange(p.copy(suggestions = !p.suggestions)) })
+    }
+    if (p.suggestions) {
+        val forAge = KidsCatalog.forAge(age, p.languages)
+        val on = forAge.count { it.url !in p.blockedPicks }
+        Text("$on of ${forAge.size} picked — untick a channel to remove it. Every pick was checked by hand; " +
+            "age-restricted videos are always refused.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (forAge.isEmpty()) Text("No picks for this age in the chosen languages yet.")
+        forAge.forEach { c ->
+            val picked = c.url !in p.blockedPicks
+            fun flip() = onChange(p.copy(blockedPicks = if (picked) p.blockedPicks + c.url else p.blockedPicks - c.url))
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { flip() }) {
+                Checkbox(checked = picked, onCheckedChange = { flip() })
+                Column {
+                    Text(c.name)
+                    Text(c.topics.joinToString(" · ") { KidsCatalog.topicLabel(it) } + " · " + c.lang,
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+    Text("What they like", style = MaterialTheme.typography.labelLarge)
+    Text("Their videos come first in For you. BipPlay also learns from what they watch and like.",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        KidsCatalog.topicIds.forEach { t ->
+            val on = t in p.topics
+            FilterChip(selected = on, colors = activeChipColors(), label = { Text(KidsCatalog.topicLabel(t)) },
+                onClick = { onChange(p.copy(topics = if (on) p.topics - t else p.topics + t)) })
+        }
+    }
+}
+
+private val minuteChoices = listOf(0, 30, 45, 60, 90, 120, 180)
+private val times = (0 until 48).map { "%02d:%02d".format(it / 2, (it % 2) * 30) }
+
+@Composable
+private fun KidRulesEditor(p: FamilyProfile, onChange: (FamilyProfile) -> Unit) {
+    val subs by SubscriptionStore.subscriptions.collectAsState()
+    var query by remember { mutableStateOf("") }
+    var found by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    var searching by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    fun has(url: String) = p.allowedChannels.any { it.first == url }
+    fun toggle(url: String, name: String) = onChange(p.copy(allowedChannels =
+        if (has(url)) p.allowedChannels.filterNot { it.first == url } else p.allowedChannels + (url to name)))
+
+    HorizontalDivider()
+    Text("Kids mode", style = MaterialTheme.typography.titleMedium)
+    KidSuggestionsEditor(p, onChange)
+    Text("Channels you added (${p.allowedChannels.size}) — these and the picks above are all they can watch and search.",
+        color = MaterialTheme.colorScheme.onSurfaceVariant)
+    p.allowedChannels.forEach { (url, name) ->
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(name, Modifier.weight(1f))
+            TextButton(onClick = { toggle(url, name) }) { Text("Remove") }
+        }
+    }
+    if (subs.isNotEmpty()) {
+        Text("From your subscriptions", style = MaterialTheme.typography.labelLarge)
+        subs.forEach { s ->
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { toggle(s.url, s.name) }) {
+                Checkbox(checked = has(s.url), onCheckedChange = { toggle(s.url, s.name) })
+                Text(s.name)
+            }
+        }
+    }
+    Text("Find a channel", style = MaterialTheme.typography.labelLarge)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        RemoteTextField(value = query, onValueChange = { query = it }, singleLine = true,
+            placeholder = { Text("e.g. Bluey, Numberblocks") }, modifier = Modifier.weight(1f),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = {
+                searching = true
+                scope.launch {
+                    found = runCatching { YouTube.search(query.trim()).items.filterIsInstance<ResultItem.Channel>()
+                        .map { it.item.url to it.item.name } }.getOrDefault(emptyList())
+                    searching = false
+                }
+            }))
+    }
+    if (searching) Text("Searching…")
+    found.take(8).forEach { (url, name) ->
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { toggle(url, name) }) {
+            Checkbox(checked = has(url), onCheckedChange = { toggle(url, name) })
+            Text(name)
+        }
+    }
+    Text("Daily limit", style = MaterialTheme.typography.labelLarge)
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        minuteChoices.forEach { m ->
+            FilterChip(selected = p.dailyMinutes == m, colors = activeChipColors(), onClick = { onChange(p.copy(dailyMinutes = m)) },
+                label = { Text(if (m == 0) "No limit" else if (m < 60) "$m min" else "${m / 60}h${if (m % 60 > 0) "${m % 60}" else ""}") })
+        }
+    }
+    Text("Bedtime", style = MaterialTheme.typography.labelLarge)
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(selected = p.bedtimeFrom == null, colors = activeChipColors(), label = { Text("None") },
+            onClick = { onChange(p.copy(bedtimeFrom = null, bedtimeTo = null)) })
+        TimePick("From", p.bedtimeFrom ?: "20:30") { onChange(p.copy(bedtimeFrom = it, bedtimeTo = p.bedtimeTo ?: "07:00")) }
+        TimePick("To", p.bedtimeTo ?: "07:00") { onChange(p.copy(bedtimeTo = it, bedtimeFrom = p.bedtimeFrom ?: "20:30")) }
+    }
+}
+
+@Composable
+private fun TimePick(label: String, value: String, onPick: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        OutlinedButton(onClick = { open = true }) { Text("$label $value") }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            times.forEach { t -> DropdownMenuItem(text = { Text(t) }, onClick = { open = false; onPick(t) }) }
+        }
+    }
+}
+
+
+/**
+ * "BipPlay 0.8.0 is ready · Update": the home server has a newer build than this phone. One tap
+ * downloads it from the server and opens Android's installer (phone app only).
+ */
+@Composable
+fun UpdateBanner(modifier: Modifier = Modifier) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val offer by app.bipplay.data.AppUpdate.offer.collectAsState()
+    val progress by app.bipplay.data.AppUpdate.progress.collectAsState()
+    val message by app.bipplay.data.AppUpdate.message.collectAsState()
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) { app.bipplay.data.AppUpdate.check() }
+    val o = offer ?: return
+    Column(
+        modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+            .background(Brush.horizontalGradient(listOf(Color(0xFF0E4A57), Color(0xFF3A2A7A))))
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("✨", fontSize = 22.sp)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text("BipPlay ${o.version} is ready", style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold, color = Color.White)
+                Text("Build ${o.build} · ${o.size / 1_000_000} MB from your home server",
+                    style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.75f))
+            }
+            Button(onClick = { scope.launch { app.bipplay.data.AppUpdate.downloadAndInstall(context) } },
+                enabled = progress == null) {
+                Text(if (progress != null) "${((progress ?: 0f) * 100).toInt()}%" else "Update")
+            }
+        }
+        message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.85f)) }
+    }
+}

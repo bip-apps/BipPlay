@@ -1,0 +1,213 @@
+package app.bipplay.data
+
+import android.content.Context
+import org.json.JSONObject
+import java.io.IOException
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+
+/** A kid-safe channel: one a parent added, or a BipPlay pick from kids_catalog.json. */
+data class KidChannel(
+    val url: String,
+    val name: String,
+    val lang: String = "",
+    val minAge: Int = 0,
+    val maxAge: Int = 17,
+    val topics: List<String> = emptyList(),
+    /** true = BipPlay picked it for the kid's age (a parent can remove it). */
+    val pick: Boolean = false,
+)
+
+/**
+ * The kid-safe channel list BipPlay suggests by age, shared with the home server
+ * (core/src/main/assets/kids_catalog.json == server/bipplay_server/kids_catalog.json).
+ * The phone uses it when the home server can't be reached, so suggestions and the rules
+ * keep working.
+ */
+object KidsCatalog {
+    private lateinit var appContext: Context
+
+    private class Data(val topics: Map<String, List<String>>, val channels: List<KidChannel>)
+
+    @Volatile private var data: Data? = null
+
+    fun init(context: Context) { appContext = context.applicationContext }
+
+    private fun load(): Data = data ?: runCatching {
+        val o = JSONObject(appContext.assets.open("kids_catalog.json").bufferedReader().use { it.readText() })
+        val t = o.getJSONObject("topics")
+        val topics = t.keys().asSequence().associateWith { k ->
+            val arr = t.getJSONArray(k); (0 until arr.length()).map { arr.getString(it) }
+        }
+        val arr = o.getJSONArray("channels")
+        val channels = (0 until arr.length()).map { arr.getJSONObject(it) }.map { c ->
+            val ts = c.getJSONArray("topics")
+            KidChannel(c.getString("url"), c.getString("name"), c.getString("lang"), c.getInt("minAge"),
+                c.getInt("maxAge"), (0 until ts.length()).map { ts.getString(it) }, pick = true)
+        }
+        Data(topics, channels)
+    }.getOrElse { Data(emptyMap(), emptyList()) }.also { data = it }
+
+    /** Topic ids in catalog order. */
+    val topicIds: List<String> get() = load().topics.keys.toList()
+
+    /** Topics that earn learning stars (same list as the server's family.LEARNING_TOPICS). */
+    val LEARNING = setOf("science", "space", "maths", "coding", "world", "languages", "stories", "animals", "building")
+
+    fun topicLabel(id: String, french: Boolean = false): String =
+        load().topics[id]?.let { if (french) it.getOrNull(1) ?: it[0] else it[0] } ?: id
+
+    /** Every catalog channel for this age and these languages (empty languages = all). */
+    fun forAge(age: Int, languages: Collection<String>): List<KidChannel> =
+        load().channels.filter { age in it.minAge..it.maxAge && (languages.isEmpty() || it.lang in languages) }
+
+    /** The picks this kid gets now: for their age and languages, minus the ones a parent removed. */
+    fun picks(p: FamilyProfile): List<KidChannel> {
+        val age = p.age
+        if (!p.isKid || age == null || !p.suggestions) return emptyList()
+        return forAge(age, p.languages).filter { it.url !in p.blockedPicks }
+    }
+
+    /** Everything a kid may watch: channels a parent added, then BipPlay picks (same as the server). */
+    fun channels(p: FamilyProfile): List<KidChannel> {
+        if (!p.isKid) return emptyList()
+        val topics = load().channels.associate { it.url to it.topics }
+        val added = p.allowedChannels.map { (url, name) -> KidChannel(url, name, topics = topics[url].orEmpty()) }
+        val have = added.map { it.url.trimEnd('/') }.toSet()
+        return added + picks(p).filter { it.url.trimEnd('/') !in have }
+    }
+}
+
+/**
+ * Kids rules on the phone. The home server enforces them when it answers; these checks make the
+ * same rules hold when the phone's own engines are used because the server can't be reached:
+ * only the kid's channels, nothing age-restricted, bedtime and the daily limit.
+ */
+object KidsGuard {
+    class NotForKids(message: String) : IOException(message)
+
+    private const val PREFS = "kids_time"
+    private lateinit var appContext: Context
+
+    fun init(context: Context) { appContext = context.applicationContext }
+
+    /** No home server (yet: a kid's invite not used yet), or it can't be reached: the phone takes
+     *  over for a kid, with only the kid's channels. */
+    val serverDown: Boolean get() = !Settings.serverConfigured || !ServerClient.reachable
+
+    fun onList(channels: List<KidChannel>, uploader: String?, uploaderUrl: String?): Boolean {
+        val url = uploaderUrl.orEmpty().trimEnd('/')
+        val name = uploader.orEmpty().trim()
+        return channels.any {
+            (url.isNotEmpty() && it.url.trimEnd('/') == url) ||
+                (name.isNotEmpty() && it.name.trim().equals(name, ignoreCase = true))
+        }
+    }
+
+    private fun mine() = KidsCatalog.channels(Profiles.current.value)
+
+    /** The kid's strictness, as on the server (safety.level_of): a parent's choice, else from the age. */
+    fun level(p: FamilyProfile = Profiles.current.value): String = p.level ?: when (val a = p.age) {
+        null -> "kid"; in 0..6 -> "little"; in 7..12 -> "kid"; else -> "older"
+    }
+
+    /**
+     * Away from home (owner, 2026-11-25): videos from other channels too, when they look made for
+     * kids and have no risky word (the phone can't check meaning and pictures like the server, so
+     * it is stricter). The youngest ("little") keep their own channels only.
+     */
+    private fun okAway(title: String?, uploader: String?): Boolean =
+        level() != "little" && KidsWords.safeAway(title.orEmpty(), uploader.orEmpty())
+
+    /** A kid's search while the server is away: refused for a clearly-not-for-kids word,
+     *  else steered towards kids content in their language (like the server). */
+    fun awayQuery(query: String): String {
+        if (!Profiles.isKid) return query
+        if (KidsWords.hard(query) != null) throw NotForKids("Let's search for something else!")
+        return KidsWords.kidQuery(query, Profiles.current.value.languages)
+    }
+
+    fun allowed(uploader: String?, uploaderUrl: String?): Boolean =
+        !Profiles.isKid || onList(mine(), uploader, uploaderUrl)
+
+    fun channelAllowed(url: String): Boolean =
+        !Profiles.isKid || mine().any { it.url.trimEnd('/') == url.trimEnd('/') }
+
+    fun videos(list: List<VideoItem>): List<VideoItem> {
+        if (!Profiles.isKid) return list
+        val channels = mine()
+        return list.filter { onList(channels, it.uploader, it.uploaderUrl) || okAway(it.title, it.uploader) }
+    }
+
+    fun results(list: List<ResultItem>): List<ResultItem> {
+        if (!Profiles.isKid) return list
+        val channels = mine()
+        return list.filter { r ->
+            when (r) {
+                is ResultItem.Video -> onList(channels, r.item.uploader, r.item.uploaderUrl) || okAway(r.item.title, r.item.uploader)
+                is ResultItem.Channel -> onList(channels, r.item.name, r.item.url)
+                is ResultItem.Playlist -> onList(channels, r.item.uploader, null)
+            }
+        }
+    }
+
+    /** Throws [NotForKids] if a kid may not play [r]; returns it with related videos filtered. */
+    fun check(r: Resolved): Resolved {
+        if (!Profiles.isKid) return r
+        if (r.ageLimit > 0) throw NotForKids("This video is not for kids.")
+        // From the home server: it already checked this video for this kid (it may be a safe video
+        // from a new channel). Without the server, only the kid's channels play.
+        if (r.engine == Engine.SERVER) return r.copy(related = videos(r.related))
+        if (!allowed(r.uploader, r.uploaderUrl) && (r.isLive || !okAway(r.title, r.uploader))) {
+            throw NotForKids("This channel isn't on your list. Ask a parent to add it.")
+        }
+        return r.copy(related = videos(r.related))
+    }
+
+    // ---- time rules while the server is away -------------------------------------------------
+
+    private fun prefs() = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private fun today() = LocalDate.now(Settings.kidsZone).toString()
+
+    /** The server's count of today's minutes (it includes the other devices). */
+    fun serverSaw(minutesUsed: Double?) {
+        if (!::appContext.isInitialized || minutesUsed == null) return
+        val id = Profiles.currentId
+        prefs().edit().putString(id, JSONObject().put("day", today()).put("serverMin", minutesUsed).put("localSec", 0).toString()).apply()
+    }
+
+    /** Seconds watched on this device (counted locally too, for when the server is away). */
+    fun addWatched(seconds: Int) {
+        if (!::appContext.isInitialized || !Profiles.isKid || seconds <= 0) return
+        val id = Profiles.currentId
+        val o = runCatching { JSONObject(prefs().getString(id, "{}")!!) }.getOrDefault(JSONObject())
+        val fresh = if (o.optString("day") == today()) o else JSONObject().put("day", today()).put("serverMin", 0.0).put("localSec", 0)
+        fresh.put("localSec", fresh.optInt("localSec") + seconds)
+        prefs().edit().putString(id, fresh.toString()).apply()
+    }
+
+    fun minutesUsedToday(id: String = Profiles.currentId): Double {
+        if (!::appContext.isInitialized) return 0.0
+        val o = runCatching { JSONObject(prefs().getString(id, "{}")!!) }.getOrDefault(JSONObject())
+        if (o.optString("day") != today()) return 0.0
+        return o.optDouble("serverMin", 0.0) + o.optInt("localSec") / 60.0
+    }
+
+    /** Bedtime and daily limit from the rules saved on this device (server away). */
+    fun localStatus(p: FamilyProfile = Profiles.current.value, now: LocalTime = LocalTime.now(Settings.kidsZone)): ServerClient.KidStatus {
+        if (!p.isKid) return ServerClient.KidStatus(true, null, null)
+        val used = minutesUsedToday(p.id)
+        val from = p.bedtimeFrom
+        val to = p.bedtimeTo
+        if (from != null && to != null) {
+            val local = now.format(DateTimeFormatter.ofPattern("HH:mm"))
+            val sleeping = if (from > to) local >= from || local < to else local >= from && local < to
+            if (sleeping) return ServerClient.KidStatus(false, "Bedtime ($from to $to). See you tomorrow!", 0.0, used)
+        }
+        if (p.dailyMinutes > 0 && used >= p.dailyMinutes) {
+            return ServerClient.KidStatus(false, "Today's ${p.dailyMinutes} minutes are used up. See you tomorrow!", 0.0, used)
+        }
+        return ServerClient.KidStatus(true, null, if (p.dailyMinutes > 0) p.dailyMinutes - used else null, used)
+    }
+}

@@ -1,0 +1,25 @@
+# BipPlay home server. Start: docker compose up -d --build   (see SETUP.md)
+name: bipplay-server
+services:
+  bipplay:
+    build: .
+    container_name: bipplay-server
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      # Only on this machine. Phones and TVs reach it through Tailscale (SETUP.md, step 5).
+      # Never change this to 0.0.0.0 or open it on your router.
+      - "127.0.0.1:8787:8787"
+    volumes:
+      - bipplay-data:/data
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 2560m
+    environment:
+      - HF_HUB_DISABLE_TELEMETRY=1
+      - BIPPLAY_KIDS_THUMBNAILS=true
+
+volumes:
+  bipplay-data:

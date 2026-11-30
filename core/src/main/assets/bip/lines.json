@@ -1,0 +1,473 @@
+{
+ "_note": "Everything Bip says, in English, French and Arabic. Several ways for each moment, so he doesn't repeat himself. 'voice': recorded in Bip's own voice (assets/bip/voice/<lang>_<moment><n>.ogg) by tools/bip_voice.py. 'search': what tapping Bip's suggestion searches for.",
+ "hello": {
+  "voice": true,
+  "lines": [
+   [
+    "Hi! I'm Bip. What shall we watch?",
+    "Salut ! Je suis Bip. On regarde quoi ?",
+    "مرحبا! أنا بيب. ماذا نشاهد؟"
+   ],
+   [
+    "Hello friend! Ready for something fun?",
+    "Coucou ! Prêt pour quelque chose de chouette ?",
+    "أهلا يا صديقي! مستعد لشيء ممتع؟"
+   ],
+   [
+    "Beep boop! Nice to see you!",
+    "Bip bip ! Content de te voir !",
+    "بيب بوب! سعيد برؤيتك!"
+   ]
+  ]
+ },
+ "morning": {
+  "voice": true,
+  "lines": [
+   [
+    "Good morning! Did you sleep well?",
+    "Bonjour ! Tu as bien dormi ?",
+    "صباح الخير! هل نمت جيدًا؟"
+   ],
+   [
+    "Good morning, sunshine!",
+    "Bonjour, rayon de soleil !",
+    "صباح الخير يا شمس!"
+   ]
+  ]
+ },
+ "afternoon": {
+  "voice": true,
+  "lines": [
+   [
+    "Good afternoon! What shall we discover today?",
+    "Bon après-midi ! On découvre quoi aujourd'hui ?",
+    "مساء الخير! ماذا نكتشف اليوم؟"
+   ],
+   [
+    "Hi again! How was your day?",
+    "Re-coucou ! Ta journée s'est bien passée ?",
+    "مرحبا مجددًا! كيف كان يومك؟"
+   ]
+  ]
+ },
+ "evening": {
+  "voice": true,
+  "lines": [
+   [
+    "Good evening! Something calm before bed?",
+    "Bonsoir ! Quelque chose de calme avant de dormir ?",
+    "مساء الخير! شيء هادئ قبل النوم؟"
+   ],
+   [
+    "Good evening, friend!",
+    "Bonsoir, mon ami !",
+    "مساء الخير يا صديقي!"
+   ]
+  ]
+ },
+ "think": {
+  "voice": false,
+  "lines": [
+   [
+    "Let me look…",
+    "Je cherche…",
+    "أبحث…"
+   ],
+   [
+    "Searching…",
+    "Je regarde…",
+    "لحظة…"
+   ],
+   [
+    "One moment…",
+    "Une seconde…",
+    "ثانية واحدة…"
+   ]
+  ]
+ },
+ "found": {
+  "voice": true,
+  "lines": [
+   [
+    "Here you go!",
+    "Et voilà !",
+    "تفضل!"
+   ],
+   [
+    "Look what I found!",
+    "Regarde ce que j'ai trouvé !",
+    "انظر ماذا وجدت!"
+   ],
+   [
+    "Ta-da!",
+    "Tadaa !",
+    "تادا!"
+   ]
+  ]
+ },
+ "nothing": {
+  "voice": true,
+  "lines": [
+   [
+    "Hmm, nothing here. Try another word!",
+    "Hmm, rien ici. Essaie un autre mot !",
+    "همم، لا شيء هنا. جرّب كلمة أخرى!"
+   ],
+   [
+    "I couldn't find that one. Another idea?",
+    "Je n'ai rien trouvé. Une autre idée ?",
+    "لم أجد شيئًا. فكرة أخرى؟"
+   ]
+  ]
+ },
+ "no": {
+  "voice": true,
+  "lines": [
+   [
+    "Oops! That's not for kids. Let's find something else!",
+    "Oups ! Ce n'est pas pour les enfants. Cherchons autre chose !",
+    "أوه! هذا ليس للأطفال. لنبحث عن شيء آخر!"
+   ],
+   [
+    "Uh-oh, not that one! How about animals or cartoons?",
+    "Oh oh, pas ça ! Et si on cherchait des animaux ou des dessins animés ?",
+    "أوه، ليس هذا! ما رأيك بالحيوانات أو الرسوم المتحركة؟"
+   ],
+   [
+    "No no no! That's for grown-ups. Let's pick something fun!",
+    "Non non non ! C'est pour les grands. Choisissons quelque chose d'amusant !",
+    "لا لا لا! هذا للكبار. لنختر شيئًا ممتعًا!"
+   ]
+  ]
+ },
+ "doubt": {
+  "voice": true,
+  "lines": [
+   [
+    "Hmm, that's not really for kids. Let's find something else!",
+    "Hmm, ce n'est pas vraiment pour les enfants. Cherchons autre chose !",
+    "همم، هذا ليس للأطفال حقًا. لنبحث عن شيء آخر!"
+   ],
+   [
+    "I'm not sure about that one. Let's look for something nicer!",
+    "Je ne suis pas sûr de ça. Cherchons quelque chose de plus sympa !",
+    "لست متأكدًا من هذا. لنبحث عن شيء ألطف!"
+   ]
+  ]
+ },
+ "parents": {
+  "voice": true,
+  "lines": [
+   [
+    "Most of these need a parent's OK. Let's try something else!",
+    "La plupart demandent l'accord d'un parent. Essayons autre chose !",
+    "معظم هذه تحتاج موافقة أحد الوالدين. لنجرب شيئًا آخر!"
+   ]
+  ]
+ },
+ "someheld": {
+  "voice": false,
+  "lines": [
+   [
+    "Some of these need a parent's OK.",
+    "Certaines demandent l'accord d'un parent.",
+    "بعضها يحتاج موافقة أحد الوالدين."
+   ]
+  ]
+ },
+ "ask": {
+  "voice": true,
+  "lines": [
+   [
+    "I'll ask a parent!",
+    "Je demande à un parent !",
+    "سأسأل أحد الوالدين!"
+   ],
+   [
+    "Let's ask a grown-up. I'll tell you the answer!",
+    "Demandons à un grand. Je te dirai la réponse !",
+    "لنسأل أحد الكبار. سأخبرك بالجواب!"
+   ]
+  ]
+ },
+ "yes": {
+  "voice": true,
+  "lines": [
+   [
+    "Good news! Your parent said yes!",
+    "Bonne nouvelle ! Ton parent a dit oui !",
+    "خبر سار! وافق أحد والديك!"
+   ],
+   [
+    "Yay, it's allowed! Enjoy!",
+    "Youpi, c'est permis ! Profite bien !",
+    "رائع، مسموح! استمتع!"
+   ]
+  ]
+ },
+ "refused": {
+  "voice": true,
+  "lines": [
+   [
+    "Your parent said not this one. Let's find another!",
+    "Ton parent a dit pas celle-là. On en cherche une autre !",
+    "قال أحد والديك ليس هذا. لنجد غيره!"
+   ]
+  ]
+ },
+ "fivemin": {
+  "voice": true,
+  "lines": [
+   [
+    "Five more minutes! Let's find a good place to stop.",
+    "Encore cinq minutes ! Trouvons un bon moment pour arrêter.",
+    "خمس دقائق أخرى! لنجد مكانًا جيدًا للتوقف."
+   ],
+   [
+    "Almost time! Five minutes left.",
+    "C'est bientôt fini ! Il reste cinq minutes.",
+    "اقترب الوقت! بقيت خمس دقائق."
+   ]
+  ]
+ },
+ "timeup": {
+  "voice": true,
+  "lines": [
+   [
+    "That's all for today! See you tomorrow!",
+    "C'est fini pour aujourd'hui ! À demain !",
+    "هذا كل شيء لليوم! أراك غدًا!"
+   ],
+   [
+    "Screen time is over. Let's go play!",
+    "Le temps d'écran est fini. Allez, on va jouer !",
+    "انتهى وقت الشاشة. هيا نلعب!"
+   ]
+  ]
+ },
+ "bedtime": {
+  "voice": true,
+  "lines": [
+   [
+    "Yawn… it's bedtime. Good night!",
+    "Ouaah… c'est l'heure de dormir. Bonne nuit !",
+    "آه… حان وقت النوم. تصبح على خير!"
+   ],
+   [
+    "Time for sleep. Sweet dreams!",
+    "C'est l'heure du dodo. Fais de beaux rêves !",
+    "وقت النوم. أحلامًا سعيدة!"
+   ]
+  ]
+ },
+ "star": {
+  "voice": true,
+  "lines": [
+   [
+    "You earned a star! You're learning so much!",
+    "Tu as gagné une étoile ! Tu apprends plein de choses !",
+    "ربحت نجمة! أنت تتعلم الكثير!"
+   ],
+   [
+    "A new star! Super smart!",
+    "Une nouvelle étoile ! Trop fort !",
+    "نجمة جديدة! ذكي جدًا!"
+   ]
+  ]
+ },
+ "continue": {
+  "voice": true,
+  "lines": [
+   [
+    "Want to continue where you stopped?",
+    "On continue là où tu t'étais arrêté ?",
+    "هل نكمل من حيث توقفت؟"
+   ],
+   [
+    "Welcome back! Shall we finish your video?",
+    "Te revoilà ! On finit ta vidéo ?",
+    "أهلا بعودتك! هل ننهي الفيديو؟"
+   ]
+  ]
+ },
+ "suggest_science": {
+  "voice": true,
+  "search": [
+   "science experiments for kids",
+   "expériences scientifiques pour enfants",
+   "تجارب علمية للأطفال"
+  ],
+  "lines": [
+   [
+    "How about a cool science experiment?",
+    "Et si on regardait une expérience scientifique ?",
+    "ما رأيك بتجربة علمية رائعة؟"
+   ]
+  ]
+ },
+ "suggest_animals": {
+  "voice": true,
+  "search": [
+   "amazing animals for kids",
+   "animaux pour enfants",
+   "حيوانات للأطفال"
+  ],
+  "lines": [
+   [
+    "Want to see some amazing animals?",
+    "Tu veux voir des animaux incroyables ?",
+    "هل تريد أن ترى حيوانات مدهشة؟"
+   ]
+  ]
+ },
+ "suggest_space": {
+  "voice": true,
+  "search": [
+   "space and planets for kids",
+   "espace et planètes pour enfants",
+   "الفضاء والكواكب للأطفال"
+  ],
+  "lines": [
+   [
+    "Shall we fly to space and see the planets?",
+    "On s'envole dans l'espace voir les planètes ?",
+    "هل نطير إلى الفضاء لنرى الكواكب؟"
+   ]
+  ]
+ },
+ "suggest_maths": {
+  "voice": true,
+  "search": [
+   "math games for kids",
+   "jeux de maths pour enfants",
+   "ألعاب رياضيات للأطفال"
+  ],
+  "lines": [
+   [
+    "Ready for a fun maths game?",
+    "Prêt pour un jeu de maths rigolo ?",
+    "مستعد للعبة رياضيات ممتعة؟"
+   ]
+  ]
+ },
+ "suggest_art": {
+  "voice": true,
+  "search": [
+   "learn to draw for kids",
+   "apprendre à dessiner pour enfants",
+   "تعليم الرسم للأطفال"
+  ],
+  "lines": [
+   [
+    "Let's learn to draw something!",
+    "Apprenons à dessiner quelque chose !",
+    "لنتعلم رسم شيء ما!"
+   ]
+  ]
+ },
+ "suggest_building": {
+  "voice": true,
+  "search": [
+   "lego building ideas for kids",
+   "construction lego pour enfants",
+   "بناء ليغو للأطفال"
+  ],
+  "lines": [
+   [
+    "Want to build something cool?",
+    "Tu veux construire un truc génial ?",
+    "هل تريد أن تبني شيئًا رائعًا؟"
+   ]
+  ]
+ },
+ "suggest_stories": {
+  "voice": true,
+  "search": [
+   "cartoons and stories for kids",
+   "dessins animés et histoires pour enfants",
+   "قصص ورسوم متحركة للأطفال"
+  ],
+  "lines": [
+   [
+    "How about a story or a cartoon?",
+    "Et si on regardait une histoire ou un dessin animé ?",
+    "ما رأيك بقصة أو رسوم متحركة؟"
+   ]
+  ]
+ },
+ "suggest_music": {
+  "voice": true,
+  "search": [
+   "kids songs and dance",
+   "comptines et danse pour enfants",
+   "أناشيد ورقص للأطفال"
+  ],
+  "lines": [
+   [
+    "Let's sing and dance!",
+    "Allez, on chante et on danse !",
+    "هيا نغني ونرقص!"
+   ]
+  ]
+ },
+ "suggest_moving": {
+  "voice": true,
+  "search": [
+   "kids yoga and movement",
+   "yoga pour enfants",
+   "يوغا للأطفال"
+  ],
+  "lines": [
+   [
+    "Time to move! Some kids yoga?",
+    "On bouge ! Un peu de yoga ?",
+    "وقت الحركة! قليل من اليوغا؟"
+   ]
+  ]
+ },
+ "suggest_coding": {
+  "voice": true,
+  "search": [
+   "coding for kids",
+   "programmation pour enfants",
+   "البرمجة للأطفال"
+  ],
+  "lines": [
+   [
+    "Want to learn how computers think?",
+    "Tu veux apprendre comment pensent les ordinateurs ?",
+    "هل تريد أن تتعلم كيف تفكر الحواسيب؟"
+   ]
+  ]
+ },
+ "suggest_world": {
+  "voice": true,
+  "search": [
+   "world and countries for kids",
+   "le monde et les pays pour enfants",
+   "دول العالم للأطفال"
+  ],
+  "lines": [
+   [
+    "Let's travel around the world!",
+    "Partons en voyage autour du monde !",
+    "هيا نسافر حول العالم!"
+   ]
+  ]
+ },
+ "suggest_languages": {
+  "voice": true,
+  "search": [
+   "letters and words for kids",
+   "lettres et mots pour enfants",
+   "الحروف والكلمات للأطفال"
+  ],
+  "lines": [
+   [
+    "Shall we play with letters and words?",
+    "On joue avec les lettres et les mots ?",
+    "هل نلعب بالحروف والكلمات؟"
+   ]
+  ]
+ }
+}

@@ -1,0 +1,7 @@
+fastapi>=0.115
+uvicorn>=0.32
+yt-dlp[default]>=2026.10.26
+fastembed>=0.9.1
+numpy>=2.0
+qrcode>=7.4
+tzdata>=2025.2

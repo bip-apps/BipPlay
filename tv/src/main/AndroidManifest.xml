@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- BipPlay TV: Fire TV / Android TV. Permissions and services come from :core. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- TVs have no touchscreen; leanback is optional so Fire TV and Android TV both accept it. -->
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <uses-feature android:name="android.software.leanback" android:required="false" />
+
+    <application
+        android:name="app.bipplay.App"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:networkSecurityConfig="@xml/network_security_config"
+        android:usesCleartextTraffic="false"
+        android:icon="@drawable/ic_launcher"
+        android:banner="@drawable/tv_banner"
+        android:label="${appLabel}"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.BipPlay">
+
+        <activity
+            android:name=".TvActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:screenOrientation="landscape">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Set up by the home server over adb (address + token): nothing to type on the TV.
+             WRITE_SECURE_SETTINGS is held only by adb/system, so other apps can't call it. -->
+        <receiver
+            android:name=".ProvisionReceiver"
+            android:exported="true"
+            android:permission="android.permission.WRITE_SECURE_SETTINGS">
+            <intent-filter>
+                <action android:name="app.bipplay.tv.PROVISION" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>
