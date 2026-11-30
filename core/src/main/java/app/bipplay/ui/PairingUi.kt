@@ -56,6 +56,11 @@ fun PairingConfirmDialog() {
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(current.host, fontWeight = FontWeight.SemiBold)
+                // "Home Wi-Fi only" server: only its own certificate (from the QR code) will be trusted.
+                current.fingerprint?.let { fp ->
+                    Text("Home (pinned certificate) · ${fp.take(16)}…", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary)
+                }
                 Text(
                     "BipPlay will use this server for sync, the backup engine, instant play and the TV remote. " +
                         "Only connect to your own server.",

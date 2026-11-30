@@ -27,6 +27,12 @@ android {
     lint {
         abortOnError = false
     }
+
+    // Plain JVM unit tests (pure functions only, e.g. pairing links and certificate pins).
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+        unitTests.all { it.useJUnitPlatform() }
+    }
 }
 
 kotlin {
@@ -63,4 +69,9 @@ dependencies {
 
     // QR codes for connecting another device to the home server (generation only).
     api(libs.zxing.core)
+
+    // Unit tests (same JUnit as the healthcheck module): ./gradlew :core:testReleaseUnitTest
+    testImplementation(platform("org.junit:junit-bom:5.14.4"))
+    testImplementation("org.junit.jupiter:junit-jupiter")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }

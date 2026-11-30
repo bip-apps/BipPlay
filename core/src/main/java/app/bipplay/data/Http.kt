@@ -36,7 +36,10 @@ object Http {
     private const val YOUTUBE_BASE_URL = "https://www.youtube.com"
     private val POST_BODY = byteArrayOf(0x78, 0)
 
-    val client: OkHttpClient = OkHttpClient.Builder()
+    // Every client that talks to the home server is built from this one (newBuilder), so they all
+    // enforce a pinned certificate when the server is a "Home Wi-Fi only" one ([CertPin]).
+    // Hosts without a pin (YouTube, everything else) keep the normal system checks.
+    val client: OkHttpClient = CertPin.secure(OkHttpClient.Builder(), Settings::pinFor)
         .connectionSpecs(listOf(ConnectionSpec.MODERN_TLS, ConnectionSpec.COMPATIBLE_TLS))
         .connectionPool(ConnectionPool(10, 5, TimeUnit.MINUTES))
         .connectTimeout(10, TimeUnit.SECONDS)

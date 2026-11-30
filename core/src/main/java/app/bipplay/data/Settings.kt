@@ -131,6 +131,44 @@ object Settings {
             .removePrefix("BIPPLAY_TOKEN=")
             .trim('"', '\'', '`')
 
+    /**
+     * "Home Wi-Fi only" servers (no domain, self-signed certificate): the certificate fingerprint
+     * this device trusts for that server's host, kept encrypted like the token as "host fingerprint".
+     * Only that host is affected; see [CertPin].
+     */
+    @Volatile private var pinCache: Pair<String, String>? = null
+    @Volatile private var pinLoaded = false
+
+    private fun pinEntry(): Pair<String, String>? {
+        if (!pinLoaded) {
+            if (!::appContext.isInitialized) return null
+            pinCache = SecureStore.get(appContext, "server_pin")?.split(' ')?.takeIf { it.size == 2 }
+                ?.let { (host, fp) -> CertPin.normalize(fp)?.let { host to it } }
+            pinLoaded = true
+        }
+        return pinCache
+    }
+
+    /** The pinned fingerprint for [host], or null (then the normal certificate checks apply). */
+    fun pinFor(host: String): String? = pinEntry()?.takeIf { it.first.equals(host, ignoreCase = true) }?.second
+
+    /** The pinned fingerprint for the current server, or null. */
+    val serverPin: String?
+        get() = runCatching { java.net.URI(serverUrl).host }.getOrNull()?.let(::pinFor)
+
+    /** Stores (or with null [fingerprint], forgets) the certificate pinned for [host]. */
+    fun setServerPin(host: String?, fingerprint: String?) {
+        val fp = CertPin.normalize(fingerprint)
+        val entry = if (host.isNullOrBlank() || fp == null) null else host.lowercase() to fp
+        if (entry == pinEntry()) return
+        SecureStore.put(appContext, "server_pin", entry?.let { "${it.first} ${it.second}" })
+        pinCache = entry
+        pinLoaded = true
+        // Never resume a connection checked under the old rule.
+        CertPin.forgetSessions()
+        runCatching { Http.client.connectionPool.evictAll() }
+    }
+
     /** Phone: open on "Who's watching?" (profiles, guest, settings) each time BipPlay starts. */
     var askProfileAtStart: Boolean
         get() = bool("ask_profile_at_start", true)

@@ -22,11 +22,18 @@ import java.net.InetAddress
  * server terminal) shows a QR code with a one-time code (10 minutes); this device scans it,
  * trades the code for the token (`POST /pair`) and is set up.
  *
- * QR content: `https://<server>/pair#c=K7QFM2XD[&l=192.168.1.20]` (opened by any camera app: the
- * page sends it to BipPlay), or `bipplay://pair?s=<server>&c=<code>[&l=<lan>]` from that page.
+ * QR content: `https://<server>/pair#c=K7QFM2XD[&l=192.168.1.20][&fp=<sha256>]` (opened by any camera
+ * app: the page sends it to BipPlay), or `bipplay://pair?s=<server>&c=<code>[&l=<lan>][&fp=<sha256>]`
+ * from that page.
+ *
+ * `fp` ("Home Wi-Fi only" servers without a domain, e.g. `https://192.168.1.20:8443`): the SHA-256
+ * fingerprint of the server's own certificate, 64 lowercase hex characters. BipPlay then trusts
+ * exactly that certificate for that server and nothing else ([CertPin]). A link with a malformed
+ * `fp` is refused rather than silently used without it.
  */
 object Pairing {
-    data class Offer(val server: String, val code: String, val lan: String?) {
+    /** [fingerprint]: the pinned certificate (null = normal certificate checks). */
+    data class Offer(val server: String, val code: String, val lan: String?, val fingerprint: String? = null) {
         val host: String get() = runCatching { server.toHttpUrl().host }.getOrDefault(server)
     }
 
@@ -66,7 +73,8 @@ object Pairing {
         val base = server?.toHttpUrlOrNull()?.takeIf { it.isHttps } ?: return null
         val code = params["c"]?.let(::normalize)?.takeIf { it.length == 8 && it.all { c -> c in ALPHABET } } ?: return null
         val lan = params["l"]?.takeIf(::isPrivateIpv4)
-        return Offer(base.toString().trimEnd('/'), code, lan)
+        val fp = params["fp"]?.let { CertPin.normalize(it) ?: return null }
+        return Offer(base.toString().trimEnd('/'), code, lan, fp)
     }
 
     private fun query(q: String): Map<String, String> =
@@ -87,7 +95,11 @@ object Pairing {
      */
     fun redeem(offer: Offer) {
         val base = offer.server.toHttpUrl()
-        val client = Http.client.newBuilder()
+        // The offer's own pin for its server (it replaces an older pin for the same host); a link
+        // without one keeps the pin already stored for that host (never weaker than before).
+        val pin = offer.fingerprint ?: Settings.pinFor(base.host)
+        val pinFor = { host: String -> if (host.equals(base.host, ignoreCase = true)) pin else Settings.pinFor(host) }
+        val client = CertPin.secure(Http.client.newBuilder(), pinFor)
             .dns { host ->
                 val system = runCatching { okhttp3.Dns.SYSTEM.lookup(host) }
                 if (offer.lan != null && host.equals(base.host, ignoreCase = true)) {
@@ -114,7 +126,22 @@ object Pairing {
         if (token.length < 24) throw IOException("The server sent no token")
         Settings.serverUrl = offer.server
         Settings.serverToken = token
+        // Paired: keep this server's pin (or none for a server with a real certificate).
+        Settings.setServerPin(base.host, pin)
         if (offer.lan != null) Settings.serverLanAddress = offer.lan
+    }
+
+    /**
+     * A typed server address with an optional pinned certificate:
+     * `https://192.168.1.20:8443#fp=<sha256>` -> ("https://192.168.1.20:8443", "<sha256>").
+     * null when the `fp` part is there but malformed (never used silently without it).
+     */
+    fun splitPinnedAddress(text: String): Pair<String, String?>? {
+        val raw = text.trim()
+        if (!raw.contains('#')) return raw to null
+        val params = query(raw.substringAfter('#'))
+        val fp = CertPin.normalize(params["fp"]) ?: return null
+        return raw.substringBefore('#').trimEnd('/') to fp
     }
 
     /**
@@ -124,6 +151,16 @@ object Pairing {
      * that name as usual and reaches it at the home address.
      */
     fun redeemOnHomeNetwork(address: String, code: String) {
+        // "Home Wi-Fi only" server: the address comes with its certificate's fingerprint
+        // (https://192.168.1.20:8443#fp=…); the server is reached by its home address directly.
+        val (plain, fp) = splitPinnedAddress(address) ?: throw IOException("The fingerprint after #fp= is not valid")
+        if (fp != null) {
+            val ip = plain.removePrefix("https://").substringBefore(':').substringBefore('/')
+            if (!isPrivateIpv4(ip)) throw IOException("Use the server's home address, like 192.168.1.20")
+            val server = if (plain.startsWith("https://")) plain else "https://$plain"
+            redeem(Offer(server, normalize(code), null, fp))
+            return
+        }
         val raw = address.trim().removePrefix("https://").removePrefix("http://").trimEnd('/')
         val ip = raw.substringBefore(':')
         val port = raw.substringAfter(':', "8474").toIntOrNull() ?: 8474
@@ -150,7 +187,8 @@ object Pairing {
     fun link(code: String): String {
         val server = Settings.serverUrl.trimEnd('/')
         val lan = Settings.serverLanAddress.takeIf { it.isNotBlank() && isPrivateIpv4(it) }
-        return "$server/pair#c=${normalize(code)}" + (lan?.let { "&l=$it" } ?: "")
+        return "$server/pair#c=${normalize(code)}" + (lan?.let { "&l=$it" } ?: "") +
+            (Settings.serverPin?.let { "&fp=$it" } ?: "")
     }
 
     fun qr(text: String, size: Int = 640): ImageBitmap {

@@ -137,7 +137,8 @@ fun SettingsScreen(openFamily: (() -> Unit)? = null) {
         Text(
             "Or type your Tailscale HTTPS address, e.g. https://myserver.tail1234.ts.net, and the token " +
                 "(or the 8-letter code shown under a QR code). On the home Wi-Fi without Tailscale (TV): " +
-                "type the server's home address, e.g. 192.168.1.20, and the 8-letter code.",
+                "type the server's home address, e.g. 192.168.1.20, and the 8-letter code. A \"Home Wi-Fi only\" " +
+                "server (no domain) is typed with its certificate's fingerprint: https://192.168.1.20:8443#fp=…",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -164,7 +165,14 @@ fun SettingsScreen(openFamily: (() -> Unit)? = null) {
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = {
-                val url = serverUrl.trim()
+                val typed = serverUrl.trim()
+                // "https://192.168.1.20:8443#fp=…": a "Home Wi-Fi only" server and its pinned certificate.
+                val pinned = app.bipplay.data.Pairing.splitPinnedAddress(typed)
+                if (pinned == null) {
+                    serverStatus = "The fingerprint after #fp= must be 64 letters and digits (0-9, a-f)"
+                    return@Button
+                }
+                val (url, fingerprint) = pinned
                 // Home Wi-Fi without Tailscale (TVs): the server's home address + the 8-letter code.
                 val homeIp = url.removePrefix("https://").substringBefore(':').substringBefore('/')
                 if (app.bipplay.data.Pairing.isPrivateIpv4(homeIp) &&
@@ -173,11 +181,12 @@ fun SettingsScreen(openFamily: (() -> Unit)? = null) {
                     serverStatus = "Connecting on the home Wi-Fi…"
                     scope.launch {
                         val r = withContext(Dispatchers.IO) {
-                            runCatching { app.bipplay.data.Pairing.redeemOnHomeNetwork(url, token) }
+                            runCatching { app.bipplay.data.Pairing.redeemOnHomeNetwork(typed, token) }
                         }
                         serverStatus = r.fold({
                             serverUrl = Settings.serverUrl; token = Settings.serverToken ?: ""
-                            "Connected (home Wi-Fi ${Settings.serverLanAddress})"
+                            if (Settings.serverPin != null) "Connected (home, pinned certificate)"
+                            else "Connected (home Wi-Fi ${Settings.serverLanAddress})"
                         }, { "Failed: ${it.friendly()}" })
                         if (r.isSuccess) SyncManager.syncNow()
                     }
@@ -192,7 +201,7 @@ fun SettingsScreen(openFamily: (() -> Unit)? = null) {
                     serverStatus = "Connecting with the code…"
                     val offer = app.bipplay.data.Pairing.Offer(
                         url.trimEnd('/'), app.bipplay.data.Pairing.normalize(token),
-                        Settings.serverLanAddress.takeIf { it.isNotBlank() },
+                        Settings.serverLanAddress.takeIf { it.isNotBlank() }, fingerprint,
                     )
                     scope.launch {
                         val r = withContext(Dispatchers.IO) { runCatching { app.bipplay.data.Pairing.redeem(offer) } }
@@ -203,6 +212,10 @@ fun SettingsScreen(openFamily: (() -> Unit)? = null) {
                 }
                 Settings.serverUrl = url
                 Settings.serverToken = token
+                // A typed fingerprint pins this server; a plain address keeps the pin only if it's the same server.
+                val host = runCatching { java.net.URI(url).host }.getOrNull()
+                if (fingerprint != null) Settings.setServerPin(host, fingerprint)
+                else if (host == null || Settings.pinFor(host) == null) Settings.setServerPin(null, null)
                 serverStatus = "Testing…"
                 scope.launch {
                     serverStatus = withContext(Dispatchers.IO) {
@@ -214,6 +227,21 @@ fun SettingsScreen(openFamily: (() -> Unit)? = null) {
             OutlinedButton(onClick = { scope.launch { SyncManager.syncNow() } }) { Text("Sync now") }
         }
         serverStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+        // "Home Wi-Fi only" server: say plainly how this device trusts it, and let it be forgotten.
+        var pin by remember { mutableStateOf(Settings.serverPin) }
+        androidx.compose.runtime.LaunchedEffect(serverStatus) { pin = Settings.serverPin }
+        pin?.let { fp ->
+            Text("Connection: Home (pinned certificate)", style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.primary)
+            Text("BipPlay trusts only this server's own certificate, fingerprint ${fp.take(16)}…${fp.takeLast(8)}. " +
+                "If the server gets a new certificate, scan its new QR code (or forget this one and pair again).",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            TextButton(onClick = {
+                Settings.setServerPin(null, null)
+                pin = null
+                serverStatus = "Certificate forgotten: pair again to reach this server"
+            }) { Text("Forget this certificate") }
+        }
         Text(syncStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Toggle("Sync subscriptions & history", "Through your home server", Settings.syncEnabled) {
             Settings.syncEnabled = it

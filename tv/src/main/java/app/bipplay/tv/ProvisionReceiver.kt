@@ -17,7 +17,7 @@ import app.bipplay.data.SyncManager
  *
  *   adb shell am broadcast -a app.bipplay.tv.PROVISION \
  *       -n app.bipplay.tv/.ProvisionReceiver --es server_url https://… --es token … \
- *       [--es lan_address 192.168.1.20]
+ *       [--es lan_address 192.168.1.20] [--es pin <sha256 of the server certificate, 64 hex>]
  */
 class ProvisionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -29,8 +29,17 @@ class ProvisionReceiver : BroadcastReceiver() {
             resultCode = 2
             return
         }
+        // "Home Wi-Fi only" server (no domain): its certificate's SHA-256 fingerprint, pinned (optional).
+        val pinRaw = intent.getStringExtra("pin")?.trim().orEmpty()
+        val pin = app.bipplay.data.CertPin.normalize(pinRaw)
+        if (pinRaw.isNotEmpty() && pin == null) {
+            Log.w(TAG, "provisioning ignored: pin must be 64 hex characters (SHA-256 of the certificate)")
+            resultCode = 2
+            return
+        }
         Settings.serverUrl = url
         Settings.serverToken = token
+        Settings.setServerPin(runCatching { java.net.URI(url).host }.getOrNull(), pin)
         // Home-network IP of the server when the TV has no Tailscale (optional).
         Settings.serverLanAddress = intent.getStringExtra("lan_address")?.trim().orEmpty()
         Settings.syncEnabled = true

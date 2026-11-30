@@ -27,7 +27,8 @@ import java.net.InetAddress
 import java.util.concurrent.TimeUnit
 
 /**
- * A family invite (`bipplay://invite?c=<code>&s=<server>&l=<home address>`, from the family page).
+ * A family invite (`bipplay://invite?c=<code>&s=<server>&l=<home address>[&fp=<sha256>]`, from the
+ * family page). `fp`: the certificate of a "Home Wi-Fi only" server, pinned like in [Pairing].
  * BipPlay works at once without the home server; the invite is kept (encrypted) and tried when
  * the app opens, when the network changes and every ~15 minutes on Wi-Fi, until the phone reaches
  * the home server (home Wi-Fi or Tailscale). Then it gets the token, opens the invited profile
@@ -42,10 +43,10 @@ object FamilyInvite {
 
     /** [kidName] / [kidAge]: an invite for a kid (the phone is a kid's phone from the start). */
     data class Pending(val server: String, val code: String, val lan: String?,
-                       val kidName: String? = null, val kidAge: Int? = null) {
+                       val kidName: String? = null, val kidAge: Int? = null, val fingerprint: String? = null) {
         val forKid: Boolean get() = kidName != null
         fun toJson(): String = JSONObject().put("s", server).put("c", code).put("l", lan ?: "")
-            .put("kn", kidName ?: "").put("ka", kidAge ?: 0).toString()
+            .put("kn", kidName ?: "").put("ka", kidAge ?: 0).put("fp", fingerprint ?: "").toString()
     }
 
     /** The kid's profile on this phone until it joins the family (then the real one replaces it). */
@@ -64,7 +65,8 @@ object FamilyInvite {
             runCatching {
                 JSONObject(raw).let {
                     Pending(it.getString("s"), it.getString("c"), it.optString("l").ifBlank { null },
-                        it.optString("kn").ifBlank { null }, it.optInt("ka").takeIf { a -> a in 3..17 })
+                        it.optString("kn").ifBlank { null }, it.optInt("ka").takeIf { a -> a in 3..17 },
+                        CertPin.normalize(it.optString("fp")))
                 }
             }.getOrNull()
         }
@@ -86,8 +88,10 @@ object FamilyInvite {
         val code = params["c"]?.takeIf { it.length in 16..64 && it.all { c -> c.isLetterOrDigit() || c == '-' || c == '_' } } ?: return null
         val kidName = params["n"]?.trim()?.take(40)?.takeIf { params["k"] == "kid" && it.isNotEmpty() }
             ?: if (params["k"] == "kid") "Kid" else null
+        // A malformed fingerprint refuses the invite (never used silently without it).
+        val fp = params["fp"]?.let { CertPin.normalize(it) ?: return null }
         return Pending(server, code, params["l"]?.takeIf(Pairing::isPrivateIpv4), kidName,
-            params["a"]?.toIntOrNull()?.takeIf { it in 3..17 })
+            params["a"]?.toIntOrNull()?.takeIf { it in 3..17 }, fp)
     }
 
     /**
@@ -153,7 +157,11 @@ object FamilyInvite {
     /** Trades the code for the token (home address first when given, like pairing). */
     private fun redeem(invite: Pending): FamilyProfile? {
         val base = invite.server.toHttpUrl()
-        val client = Http.client.newBuilder()
+        // The invite's pinned certificate for its server (if any); other hosts keep their stored pins.
+        val pinFor = { host: String ->
+            if (invite.fingerprint != null && host.equals(base.host, ignoreCase = true)) invite.fingerprint else Settings.pinFor(host)
+        }
+        val client = CertPin.secure(Http.client.newBuilder(), pinFor)
             .connectTimeout(6, TimeUnit.SECONDS)
             .dns { host ->
                 val system = runCatching { okhttp3.Dns.SYSTEM.lookup(host) }
@@ -177,6 +185,7 @@ object FamilyInvite {
         if (token.length < 24) throw IOException("The server sent no token")
         Settings.serverUrl = invite.server
         Settings.serverToken = token
+        if (invite.fingerprint != null || Settings.pinFor(base.host) == null) Settings.setServerPin(base.host, invite.fingerprint)
         (json.optString("lan").takeIf { it.isNotBlank() && it != "null" } ?: invite.lan)?.let { Settings.serverLanAddress = it }
         return json.optJSONObject("profile")?.let { FamilyProfile.fromJson(it) }
     }
