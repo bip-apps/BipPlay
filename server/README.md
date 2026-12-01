@@ -153,6 +153,14 @@ this server about the invite with its own token (`BIPPLAY_INVITE_PAGE_TOKEN`, ne
 app. The new phone redeems the invite (`POST /invites/redeem`) the first time it reaches this server. Invites: one
 phone, 7 days, only a hash stored. Without these settings, connect new phones with the QR code below.
 
+**Photos and videos in one invite (BipPic on the same machine).** BipPic's server serves the invite pages
+(`BIPPLAY_INVITE_PAGE_URL` = BipPic's https:// address; `BIPPLAY_INVITE_PAGE_TOKEN` = BipPic's
+`BIPPIC_BIPPLAY_INVITE_TOKEN`, 32+ characters). Both containers must share a private Docker network, and BipPic's
+`BIPPIC_BIPPLAY_URL` points at this container (e.g. `http://bipplay-server:8787`). Then BipPic's "Photos and
+videos" invites make the BipPlay half here (`POST /invites/internal`: that token, and refused when the request
+came through any proxy), and Family → Invite someone → **Also invite to photos** makes one QR code, BipPic's
+invite page, for both apps. `BIPPLAY_PUBLIC_URL` (optional): this server's https:// address as phones reach it.
+
 ## Connecting a phone or TV (QR code, no long token)
 
 - **A device is already connected:** on it, Settings → Home server → *Connect another device*. It shows a

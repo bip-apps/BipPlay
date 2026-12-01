@@ -79,4 +79,21 @@ class JoinCircleTest {
         FamilyInvite.offered.value = null
         assertThrows(IOException::class.java) { JoinCircle.offerTyped("https://home.example.ts.net", "nope") }
     }
+
+    @Test fun readsTheFamilyPhotoAppsCircleInvitePage() {
+        // BipPic's photos-and-videos QR code (server: family.py qr_link): BipPlay asks it for the video half.
+        val page = JoinCircle.photoPage("https://photos.example.org/join/$code")!!
+        assertEquals("https://photos.example.org", page.base)
+        assertEquals(code, page.code)
+        assertNull(page.fingerprint)
+        val home = JoinCircle.photoPage("https://192.168.1.20:8443/join/$code#fp=${fp.uppercase()}")!!
+        assertEquals("https://192.168.1.20:8443", home.base)
+        assertEquals("192.168.1.20", home.host)
+        assertEquals(fp, home.fingerprint)
+        assertNull(JoinCircle.photoPage("https://192.168.1.20:8443/join/$code#fp=abc"))     // bad pin: refused
+        assertNull(JoinCircle.photoPage("http://photos.example.org/join/$code"))              // not https
+        assertNull(JoinCircle.photoPage("https://photos.example.org/join/bipplay/$code"))     // BipPlay's own page
+        assertNull(JoinCircle.photoPage("https://photos.example.org/join/x"))                 // code too short
+        assertEquals(JoinCircle.Kind.LINK, JoinCircle.kindOf("https://photos.example.org/join/$code"))
+    }
 }

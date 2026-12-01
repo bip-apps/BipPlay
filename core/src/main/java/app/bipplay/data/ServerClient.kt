@@ -317,18 +317,25 @@ object ServerClient {
     /** The public "for friends" download page (apps with no link to this home), or null. */
     fun friendsPage(): String? = execute(request("/share")).optString("friends").takeIf { it.startsWith("https://") }
 
+    /** True when an invite can also invite to the family photos (the home server is linked to BipPic's page). */
+    fun circleInvites(): Boolean = execute(request("/share")).optBoolean("circle")
+
     /**
      * A new invite. [appLink]: `bipplay://invite?…` (shown as a QR code; null from an older server);
      * [pageUrl]: the family page link (null when the server has no family page); [shareUrl]: what to send.
      */
-    data class Invite(val shareUrl: String, val appLink: String?, val pageUrl: String?) {
+    data class Invite(val shareUrl: String, val appLink: String?, val pageUrl: String?,
+                      /** A photos-and-videos invite: [qrLink] is the photo app's page, the one QR code for both. */
+                      val circle: Boolean = false, val qrLink: String? = null) {
         /** The invite code, for typing it in "Join a circle" (from the app link). */
         val code: String? get() = appLink?.let { FamilyInvite.parse(it)?.code }
     }
 
-    fun createInvite(profileId: String?, newProfile: FamilyProfile?, parentPin: String?): Invite {
+    /** [photos]: "Also invite to photos" (one QR code for BipPic and BipPlay, see [circleInvites]). */
+    fun createInvite(profileId: String?, newProfile: FamilyProfile?, parentPin: String?, photos: Boolean = false): Invite {
         val o = newProfile?.toJson()?.apply { remove("id"); remove("hasPin"); remove("stars") } ?: JSONObject().put("profile", profileId)
         o.put("server", Settings.serverUrl.trimEnd('/'))
+        if (photos) o.put("photos", true)
         val b = request("/invites").post(o.toString().toRequestBody("application/json".toMediaType()))
         parentPin?.takeIf { it.isNotEmpty() }?.let { b.header("X-BipPlay-Parent-Pin", it) }
         val json = execute(b)
@@ -337,7 +344,9 @@ object ServerClient {
         val app = json.optString("app_link").takeIf { it.startsWith("bipplay://invite") }
             ?.let { FamilyInvite.withPin(it, host?.let(Settings::pinFor)) }
         val page = json.optString("page_url").takeIf { it.startsWith("https://") }
-        return Invite(page ?: app ?: json.getString("url"), app, page)
+        val circle = json.optBoolean("circle")
+        val qr = json.optString("qr_link").takeIf { circle && it.startsWith("https://") }
+        return Invite(page ?: app ?: json.getString("url"), app, page, circle && qr != null, qr)
     }
 
     fun kidsUnblock(key: String, parentPin: String?) {

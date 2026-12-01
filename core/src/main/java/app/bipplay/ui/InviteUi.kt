@@ -62,10 +62,19 @@ fun InviteDialog(parentPin: String?, onDismiss: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var link by remember { mutableStateOf<ServerClient.Invite?>(null) }
+    // "Also invite to photos": offered when the home server is linked to the family photo app (BipPic).
+    var canPhotos by remember { mutableStateOf(false) }
+    var photos by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        canPhotos = withContext(Dispatchers.IO) { runCatching { ServerClient.circleInvites() }.getOrDefault(false) }
+    }
 
     fun share(invite: ServerClient.Invite, forName: String) {
         // With the family page: its link installs the app. Without it: the app link, and how to type it.
-        val text = if (invite.pageUrl != null) {
+        val text = if (invite.circle) {
+            "Hi $forName! Here are our family's photos (BipPic) and videos (BipPlay, no ads). Open this link on your " +
+                "phone to install them: ${invite.shareUrl}\nPhotos: one phone, 2 days. Videos: one phone, 7 days."
+        } else if (invite.pageUrl != null) {
             "Hi $forName! Here is BipPlay, our family's video app (no ads). Open this link on your phone " +
                 "to install it: ${invite.pageUrl}\nIt works for one phone, for 7 days."
         } else {
@@ -88,6 +97,21 @@ fun InviteDialog(parentPin: String?, onDismiss: () -> Unit) {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 val done = link
                 if (done != null) {
+                    // Photos and videos: one QR code, the photo app's invite page (it offers both apps).
+                    if (done.circle) done.qrLink?.let { page ->
+                        val qr = remember(page) { Pairing.qr(page) }
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            Box(Modifier.background(Color.White).padding(8.dp)) {
+                                Image(qr, contentDescription = "Invite QR code", modifier = Modifier.size(240.dp))
+                            }
+                        }
+                        Text("Photos and videos in one code. With their camera: a page with BipPic (photos) and BipPlay " +
+                            "(videos), to download or open each. Scanning it in BipPlay or BipPic works too.",
+                            style = MaterialTheme.typography.bodyMedium)
+                        Text("Or send this link (WhatsApp, SMS…):", style = MaterialTheme.typography.bodySmall)
+                        Text(done.shareUrl, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                        return@Column
+                    }
                     // Face to face: the other phone scans this (BipPlay → Settings → Home server → Join a circle).
                     done.appLink?.let { app ->
                         val qr = remember(app) { Pairing.qr(app) }
@@ -145,6 +169,12 @@ fun InviteDialog(parentPin: String?, onDismiss: () -> Unit) {
                         }
                     }
                 }
+                if (canPhotos) {
+                    FilterChip(selected = photos, onClick = { photos = !photos }, label = { Text("Also invite to photos") },
+                        colors = activeChipColors())
+                    if (photos) Text("One QR code for BipPlay and the family photos (BipPic). The family admin approves " +
+                        "them in BipPic.", style = MaterialTheme.typography.bodySmall)
+                }
                 Text(
                     if (who?.isKid == true || (who == null && kid)) "This phone will open on the kid's profile, with the kids rules."
                     else "This phone will open on this profile.",
@@ -165,11 +195,12 @@ fun InviteDialog(parentPin: String?, onDismiss: () -> Unit) {
                         val target = who
                         withContext(Dispatchers.IO) {
                             runCatching {
-                                if (target != null) ServerClient.createInvite(target.id, null, parentPin)
+                                val alsoPhotos = canPhotos && photos
+                                if (target != null) ServerClient.createInvite(target.id, null, parentPin, alsoPhotos)
                                 else ServerClient.createInvite(null, FamilyProfile(
                                     id = "", name = name.trim(), kind = if (kid) "kid" else "adult",
                                     languages = Profiles.current.value.languages, age = if (kid) age else null,
-                                ), parentPin)
+                                ), parentPin, alsoPhotos)
                             }
                         }.onSuccess { invite ->
                             link = invite

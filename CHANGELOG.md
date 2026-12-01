@@ -6,7 +6,7 @@ build number: the number of commits in git. Format: [Keep a Changelog](https://k
 
 ## [Unreleased]
 
-## [0.21.1] - 2026-11-30
+## [0.22.0] - 2026-12-01
 
 First public release of BipPlay, as free software under the GPL-3.0-or-later. The history of this
 repository starts here.

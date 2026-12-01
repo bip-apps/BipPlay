@@ -125,6 +125,32 @@ fun BipPlayApp(pendingLink: MutableStateFlow<ExternalLink?>) {
     InviteConfirmDialog()
     FamilyInviteDialogs()
 
+    // First-use tour (phone): once, on a fresh grown-up's phone; never over an invite, pairing or
+    // shared link the app was opened with (that goes first). Settings can show it again.
+    val tourContext = androidx.compose.ui.platform.LocalContext.current
+    var showTour by rememberSaveable {
+        mutableStateOf(app.bipplay.data.FirstRun.decide(
+            alreadySetUp = app.bipplay.data.Settings.serverConfigured ||
+                app.bipplay.data.Profiles.chosenOnThisDevice ||
+                app.bipplay.data.FamilyInvite.pending.value != null ||
+                wasUpdated(tourContext),
+            kidPhone = app.bipplay.data.Profiles.isKid,
+            openedByLink = pendingLink.value != null ||
+                app.bipplay.data.FamilyInvite.offered.value != null ||
+                app.bipplay.data.Pairing.pending.value != null ||
+                (tourContext as? android.app.Activity)?.intent?.getStringExtra("open") != null,
+        ))
+    }
+    if (showTour) {
+        val finish = { app.bipplay.data.Settings.tourSeen = true; showTour = false }
+        // A full-screen dialog: its own window, so nothing behind it can be tapped or read out.
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = finish,
+            properties = androidx.compose.ui.window.DialogProperties(
+                usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+        ) { TourScreen(onDone = finish) }
+    }
+
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Scaffold(
             bottomBar = {
@@ -192,7 +218,9 @@ fun BipPlayApp(pendingLink: MutableStateFlow<ExternalLink?>) {
                 composable("report") { ReportScreen(openVideo = nav::openVideo) }
                 composable("liked") { LikedScreen(openVideo = nav::openVideo) }
                 composable("downloads") { DownloadsScreen() }
-                composable("settings") { SettingsScreen(openFamily = { nav.navigate("family") }) }
+                composable("settings") {
+                    SettingsScreen(openFamily = { nav.navigate("family") }, openTour = { showTour = true })
+                }
                 composable("family") { FamilyScreen() }
                 composable("profiles") {
                     WhoIsWatching(
@@ -482,3 +510,9 @@ private fun ServerAwayLine() {
             .padding(horizontal = 16.dp, vertical = 4.dp),
     )
 }
+
+/** True when this app was updated over an older install (someone already using it), not newly installed. */
+private fun wasUpdated(context: android.content.Context): Boolean = runCatching {
+    val info = context.packageManager.getPackageInfo(context.packageName, 0)
+    info.lastUpdateTime > info.firstInstallTime
+}.getOrDefault(false)

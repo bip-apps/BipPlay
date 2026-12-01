@@ -29,12 +29,15 @@ Endpoints (all require ``Authorization: Bearer <BIPPLAY_TOKEN>``):
                         app link (bipplay://invite?..., shown as a QR code) and the family page link if set
   POST /invites/redeem  (no token) an invite's code -> the token and the invited profile, once
   GET  /invites/page/{code}[/app]   for the public family page only (BIPPLAY_INVITE_PAGE_TOKEN)
+  POST /invites/internal  the BipPic server makes the video half of a circle invite (same token, private
+                        network only: refused when it came through any proxy)
   Header X-BipPlay-Profile selects the profile (default "home", the original data).
 """
 
 from __future__ import annotations
 
 from pathlib import Path
+import secrets
 import asyncio
 import hmac
 import json
@@ -62,7 +65,8 @@ from .remote import POLL_WAIT_S, RemoteHub, clean_command
 from .health import EngineHealth, Metrics, categorize, resident_bytes
 from .prefetch import PrefetchCache, Prefetcher, download, parse_hours, video_id
 from .pairing import PAGE as PAIR_PAGE, PairingCodes, pretty as pretty_code
-from .invites import Invites, app_link as invite_app_link, fingerprint as tls_fingerprint
+from .invites import Invites, app_link as invite_app_link, circle_code, fingerprint as tls_fingerprint
+from .invites import pin_applies
 from .report import household_report
 from .ml import Embedder
 from .recommend import FeedService, JsonFile
@@ -343,6 +347,11 @@ if _TLS_FP_RAW and TLS_FINGERPRINT is None:
     log.error("BIPPLAY_TLS_FINGERPRINT is not a SHA-256 fingerprint (64 hex characters): ignored")
 
 
+def _circle_ready() -> bool:
+    """Circle invites (photos + videos in one QR code) need the family page and its token."""
+    return bool(INVITE_PAGE_URL and len(INVITE_PAGE_TOKEN) >= 32)
+
+
 def _invite_links(code: str, profile: dict, server: str) -> tuple[str, str | None]:
     """(app link, family page link or None). The app link always works: scanned as a QR code or opened."""
     lan = os.environ.get("BIPPLAY_LAN_ADDRESS") or None
@@ -356,7 +365,9 @@ async def create_invite(request: Request, who_=Depends(who)):
     """A parent invites someone: {"profile": id} (existing) or {"name", "kind", "kids": {...}} (new),
     plus "server" (this server's address as the parent's phone knows it). Answers with the links:
     "app_link" (bipplay://invite?..., always; the parent shows it as a QR code), "page_url" (the family
-    page, only when BIPPLAY_INVITE_PAGE_URL is set) and "url" (what to send: the page, else the app link)."""
+    page, only when BIPPLAY_INVITE_PAGE_URL is set) and "url" (what to send: the page, else the app link).
+    "photos": true (Also invite to photos) makes a circle invite: "url" / "qr_link" are then BipPic's photo
+    invite page, which also offers BipPlay (see invites.py); "circle": true says so."""
     if who_[0].get("kind") == "kid":
         raise HTTPException(status_code=403, detail="for parents")
     body = await request.body()
@@ -380,9 +391,22 @@ async def create_invite(request: Request, who_=Depends(who)):
             household.context(profile["id"])
     except (json.JSONDecodeError, ValueError, TypeError) as e:
         raise HTTPException(status_code=400, detail=str(e))
+    if data.get("photos") is True:
+        if not _circle_ready():
+            raise HTTPException(status_code=409, detail="Photos invites need the family page (BIPPLAY_INVITE_PAGE_URL and its token)")
+        photo_code = secrets.token_urlsafe(18)
+        code, entry = invites.create(profile, who_[0].get("name") or "A parent", server,
+                                     code=circle_code(INVITE_PAGE_TOKEN, photo_code), photos=True)
+        link, _ = _invite_links(code, profile, server)
+        page = f"{INVITE_PAGE_URL}/join/{photo_code}"
+        # The BipPic server on the same machine with its own certificate ("Home Wi-Fi only"): the same pin.
+        qr = page + (f"#fp={TLS_FINGERPRINT}" if TLS_FINGERPRINT and pin_applies(INVITE_PAGE_URL) else "")
+        return {"url": page, "app_link": link, "page_url": page, "qr_link": qr, "circle": True,
+                "invite": entry, "profile": profile}
     code, entry = invites.create(profile, who_[0].get("name") or "A parent", server)
     link, page = _invite_links(code, profile, server)
-    return {"url": page or link, "app_link": link, "page_url": page, "invite": entry, "profile": profile}
+    return {"url": page or link, "app_link": link, "page_url": page, "invite": entry, "profile": profile,
+            "circle": False}
 
 
 @app.get("/invites", dependencies=[Depends(require_token), Depends(require_parent)])
@@ -427,7 +451,8 @@ def _invite_page_auth(request: Request) -> None:
 def share_links():
     """What "Share with a friend" sends: the family page's public download page (the apps with no link
     to this home), or null when the family page isn't set up."""
-    return {"friends": f"{INVITE_PAGE_URL}/family/get" if INVITE_PAGE_URL else None}
+    # circle: the parent's invite can offer "Also invite to photos" (BipPic's page is linked).
+    return {"friends": f"{INVITE_PAGE_URL}/family/get" if INVITE_PAGE_URL else None, "circle": _circle_ready()}
 
 
 @app.get("/invites/page/{code}", dependencies=[Depends(_invite_page_auth), Depends(pair_limit)])
@@ -437,10 +462,67 @@ def invite_page_info(code: str):
     if entry is None:
         raise HTTPException(status_code=404, detail="This invite is used or expired. Ask for a new one.")
     profile = household.registry.get(entry["profile"]) or {}
+    link, _ = _invite_links(code, {"kind": profile.get("kind") or entry["kind"], "name": entry["name"],
+                                   "kids": profile.get("kids")}, entry.get("server") or "")
     return {"name": entry["name"], "kind": profile.get("kind") or entry["kind"],
             "age": (profile.get("kids") or {}).get("age"), "by": entry["by"], "expiresAt": entry["expiresAt"],
             "server": entry.get("server"), "lan": os.environ.get("BIPPLAY_LAN_ADDRESS") or None,
-            "fp": TLS_FINGERPRINT}
+            "fp": TLS_FINGERPRINT, "app_link": link, "photos": bool(entry.get("photos"))}
+
+
+# Headers a proxy adds (Tailscale serve, the Wi-Fi proxy, a tunnel). The BipPic server calls straight over
+# the private Docker network, so a request carrying one of these did not come from there: refused.
+_PROXY_HEADERS = ("x-forwarded-for", "x-forwarded-proto", "x-forwarded-host", "x-real-ip", "forwarded",
+                  "cf-connecting-ip", "tailscale-user-login")
+
+
+def _internal_only(request: Request) -> None:
+    _invite_page_auth(request)
+    if not _circle_ready() or any(h in request.headers for h in _PROXY_HEADERS):
+        raise HTTPException(status_code=404, detail="not found")
+
+
+@app.post("/invites/internal", dependencies=[Depends(_internal_only), Depends(pair_limit)])
+async def internal_invite(request: Request):
+    """The video half of a circle invite made in BipPic ("Photos and videos"): {"code" (worked out from the
+    photo code, invites.circle_code), "name", "kind": adult|kid, "age" (kids, 3-17), "by"}. Uses the
+    profile with that name and kind, or makes it. Answers the app link, like POST /invites."""
+    body = await request.body()
+    if len(body) > 4 * 1024:
+        raise HTTPException(status_code=413, detail="too large")
+    try:
+        data = json.loads(body or b"{}")
+        if not isinstance(data, dict):
+            raise ValueError("object expected")
+        code, name = str(data.get("code") or ""), str(data.get("name") or "").strip()[:40]
+        kind, age = data.get("kind"), data.get("age")
+        if not (16 <= len(code) <= 64 and all(c.isascii() and (c.isalnum() or c in "-_") for c in code)):
+            raise ValueError("bad code")
+        if not name or kind not in ("adult", "kid"):
+            raise ValueError("name and kind (adult or kid) are needed")
+        if age is not None and not (isinstance(age, int) and not isinstance(age, bool) and 3 <= age <= 17):
+            raise ValueError("age must be 3 to 17")
+    except (json.JSONDecodeError, ValueError, TypeError) as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    # Where the new phone connects: this server's own address, or the one the parents' phones use.
+    server = os.environ.get("BIPPLAY_PUBLIC_URL", "").strip().rstrip("/") or invites.last_server()
+    if not server.startswith("https://"):
+        raise HTTPException(status_code=409, detail="BipPlay doesn't know its own address yet: set BIPPLAY_PUBLIC_URL "
+                                                    "on its server, or make one invite from the BipPlay app first")
+    same = [p for p in household.registry.list()
+            if (p.get("name") or "").strip().lower() == name.lower() and p.get("kind") == kind]
+    if same:
+        profile = same[0]
+    else:
+        profile = household.registry.upsert({"name": name, "kind": kind, **({"kids": {"age": age}} if kind == "kid" else {})})
+        household.context(profile["id"])
+    try:
+        code, entry = invites.create(profile, str(data.get("by") or "Your family")[:40], server, code=code)
+    except ValueError as e:
+        raise HTTPException(status_code=409, detail=str(e))
+    link, _ = _invite_links(code, profile, server)
+    log.info("circle invite made by the photo server (%s)", profile["id"])
+    return {"app_link": link, "expiresAt": entry["expiresAt"], "profile": profile["id"]}
 
 
 @app.get("/invites/page/{code}/app", dependencies=[Depends(_invite_page_auth), Depends(rate_limit)])

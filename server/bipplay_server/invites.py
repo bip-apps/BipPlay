@@ -16,10 +16,20 @@ phone scans it in Settings -> Home server -> Join a circle. The page is optional
 
 Codes are long random strings (``secrets.token_urlsafe``); only their hash is stored. Many wrong
 codes lock redeeming for a while, like pairing codes.
+
+Circle invites (one QR code for photos and videos, owner 2026-12-01): the QR code is the BipPic
+server's photo invite page, ``/join/<photo code>``. This invite's code is worked out from the photo
+code and the shared page token (:func:`circle_code`, the same as BipPic's ``bipplay_invite.circle_code``),
+so neither server stores the other's code. Made in BipPic ("Photos and videos"), its server asks this
+one to create the video half (``POST /invites/internal``, page token, private network only). Made here
+("Also invite to photos"), the invite is marked ``photos`` and BipPic makes the photo half the first time
+its page is opened. Each half is used and expires on its own.
 """
 from __future__ import annotations
 
+import base64
 import hashlib
+import hmac
 import json
 import os
 import secrets
@@ -74,6 +84,12 @@ def app_link(code: str, server: str, *, kind: str = "adult", name: str = "", age
     return link
 
 
+def circle_code(token: str, photo_code: str) -> str:
+    """The code of a circle invite's video half, from its photo code (see the module notes)."""
+    mac = hmac.new(token.encode(), b"bip-circle-videos:" + photo_code.encode(), hashlib.sha256).digest()
+    return base64.urlsafe_b64encode(mac).decode().rstrip("=")[:32]
+
+
 def _hash(code: str) -> str:
     return hashlib.sha256((code or "").strip().encode()).hexdigest()
 
@@ -106,15 +122,20 @@ class Invites:
         # Used or expired invites are kept a week (the parent sees "joined"), then forgotten.
         return [i for i in items if i["expiresAt"] > now - 7 * 86400]
 
-    def create(self, profile: dict[str, Any], by: str, server: str = "") -> tuple[str, dict[str, Any]]:
-        """[server]: this server's address as the inviting phone knows it (where the new phone connects)."""
-        code = secrets.token_urlsafe(18)
+    def create(self, profile: dict[str, Any], by: str, server: str = "", code: Optional[str] = None,
+               photos: bool = False) -> tuple[str, dict[str, Any]]:
+        """[server]: this server's address as the inviting phone knows it (where the new phone connects).
+        [code]: a circle invite's worked-out code (else a new random one); [photos]: a circle invite made
+        here, whose photo half BipPic makes when its page is first opened."""
+        code = code or secrets.token_urlsafe(18)
         now = self.clock()
         entry = {"id": secrets.token_hex(6), "hash": _hash(code), "profile": profile["id"], "name": profile.get("name") or "",
                  "kind": profile.get("kind") or "adult", "by": by[:40], "server": server[:200], "createdAt": int(now),
-                 "expiresAt": int(now + TTL_S), "usedAt": None}
+                 "expiresAt": int(now + TTL_S), "usedAt": None, "photos": bool(photos)}
         with self.lock:
             items = self._live(self._load())
+            if any(i["hash"] == entry["hash"] for i in items):
+                raise ValueError("this invite already exists")
             open_ = [i for i in items if not i["usedAt"] and i["expiresAt"] > now]
             if len(open_) >= MAX_ACTIVE:
                 drop = sorted(open_, key=lambda i: i["createdAt"])[0]["id"]
@@ -129,6 +150,12 @@ class Invites:
 
     def list(self) -> list[dict[str, Any]]:
         return [self.public(i) for i in self._live(self._load())]
+
+    def last_server(self) -> str:
+        """The address a parent's phone gave for the newest invite ("" if none): where new phones connect,
+        for circle invites made in BipPic when BIPPLAY_PUBLIC_URL isn't set."""
+        items = sorted(self._load(), key=lambda i: i.get("createdAt", 0))
+        return next((i["server"] for i in reversed(items) if str(i.get("server") or "").startswith("https://")), "")
 
     def revoke(self, invite_id: str) -> bool:
         with self.lock:

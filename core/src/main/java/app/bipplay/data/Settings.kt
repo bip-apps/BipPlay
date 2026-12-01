@@ -174,6 +174,11 @@ object Settings {
         get() = bool("ask_profile_at_start", true)
         set(v) = setBool("ask_profile_at_start", v)
 
+    /** Phone: the first-use tour was shown (or skipped on purpose); Settings can show it again. */
+    var tourSeen: Boolean
+        get() = bool("tour_seen", false)
+        set(v) = setBool("tour_seen", v)
+
     var syncEnabled: Boolean
         get() = bool("sync", true)
         set(v) = setBool("sync", v)

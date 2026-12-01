@@ -44,7 +44,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-fun SettingsScreen(openFamily: (() -> Unit)? = null) {
+fun SettingsScreen(openFamily: (() -> Unit)? = null, openTour: (() -> Unit)? = null) {
     // Kids can't change settings (server, engines...) without a parent.
     var parentOk by remember { mutableStateOf(!app.bipplay.data.Profiles.isKid) }
     if (!parentOk) {
@@ -86,6 +86,8 @@ fun SettingsScreen(openFamily: (() -> Unit)? = null) {
             }.getOrDefault("BipPlay")
         }
         Text(appVersion, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        // Phone: the first-use tour again (three short pages on how the app works).
+        if (openTour != null) OutlinedButton(onClick = openTour) { Text("Show the tour again") }
         if (app.bipplay.data.AppUpdate.supported && Settings.serverConfigured) {
             val updateOffer by app.bipplay.data.AppUpdate.offer.collectAsState()
             val updateMessage by app.bipplay.data.AppUpdate.message.collectAsState()

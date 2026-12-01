@@ -86,9 +86,9 @@ def test_share_with_a_friend_points_at_the_public_download_page(monkeypatch):
     c = TestClient(main.app)
     auth = {"Authorization": f"Bearer {main.TOKEN}"}
     monkeypatch.setattr(main, "INVITE_PAGE_URL", "https://photos.example.org")
-    assert c.get("/share", headers=auth).json() == {"friends": "https://photos.example.org/family/get"}
+    assert c.get("/share", headers=auth).json()["friends"] == "https://photos.example.org/family/get"
     monkeypatch.setattr(main, "INVITE_PAGE_URL", "")
-    assert c.get("/share", headers=auth).json() == {"friends": None}
+    assert c.get("/share", headers=auth).json()["friends"] is None
     assert c.get("/share").status_code in (401, 403)
 
 
@@ -151,3 +151,88 @@ def test_the_pin_only_goes_on_links_to_a_home_ip_address():
     assert f"&fp={fp}" in invites.app_link("CODE", "https://192.168.1.20:7443", fp=fp)
     assert "&fp=" not in invites.app_link("CODE", "https://home.tail1234.ts.net", fp=fp)
     assert "&fp=" not in invites.app_link("CODE", "https://videos.example.org", fp=fp)
+
+
+# --------------------------------------------------------------------------- circle invites (photos + videos)
+
+LONG = "k" * 40                                    # the shared page token (32+ characters for circle invites)
+CIRCLE_PAGE = {"X-BipPlay-Invite-Page": LONG}
+
+
+def circle_setup(main, monkeypatch):
+    monkeypatch.setattr(main, "INVITE_PAGE_URL", "https://photos.example.org")
+    monkeypatch.setattr(main, "INVITE_PAGE_TOKEN", LONG)
+    monkeypatch.setenv("BIPPLAY_PUBLIC_URL", SERVER)
+    monkeypatch.setenv("BIPPLAY_LAN_ADDRESS", "")
+
+
+def test_circle_code_is_the_same_on_both_servers():
+    """BipPic's bipplay_invite.circle_code must give exactly this too (its test checks the same example)."""
+    from bipplay_server.invites import circle_code
+    assert circle_code(LONG, "photo-code-1234567890") == "9iSd3oaSKW14cN_maDjU5cxj5WFdJ1ta"
+    assert circle_code(LONG, "photo-code-1234567891") != circle_code(LONG, "photo-code-1234567890")
+    assert circle_code("x" * 40, "photo-code-1234567890") != circle_code(LONG, "photo-code-1234567890")
+
+
+def test_internal_invite_only_for_the_photo_server_on_the_private_network(client, monkeypatch):
+    c, main = client
+    circle_setup(main, monkeypatch)
+    body = {"code": "9iSd3oaSKW14cN_maDjU5cxj5WFdJ1ta", "name": "Lina", "kind": "kid", "age": 6, "by": "Massi"}
+    assert c.post("/invites/internal", json=body).status_code == 404                           # no token
+    assert c.post("/invites/internal", headers=AUTH, json=body).status_code == 404             # the app token is not it
+    for proxy in ("X-Forwarded-For", "X-Forwarded-Proto", "Cf-Connecting-Ip", "Tailscale-User-Login", "Forwarded"):
+        # Came through Tailscale serve, the Wi-Fi proxy or a tunnel: not the private Docker network.
+        assert c.post("/invites/internal", headers={**CIRCLE_PAGE, proxy: "1.2.3.4"}, json=body).status_code == 404
+    monkeypatch.setattr(main, "INVITE_PAGE_TOKEN", "short-token")                               # too short: off
+    assert c.post("/invites/internal", headers={"X-BipPlay-Invite-Page": "short-token"}, json=body).status_code == 404
+    monkeypatch.setattr(main, "INVITE_PAGE_TOKEN", LONG)
+
+    assert c.post("/invites/internal", headers=CIRCLE_PAGE, json=dict(body, code="bad code!")).status_code == 400
+    assert c.post("/invites/internal", headers=CIRCLE_PAGE, json=dict(body, age=40)).status_code == 400
+    r = c.post("/invites/internal", headers=CIRCLE_PAGE, json=body)
+    assert r.status_code == 200, r.text
+    p = link_params(r.json()["app_link"])
+    assert p["c"] == body["code"] and p["s"] == SERVER and p["k"] == "kid" and p["n"] == "Lina" and p["a"] == "6"
+    kid = next(x for x in c.get("/profiles", headers=AUTH).json()["profiles"] if x["name"] == "Lina")
+    assert kid["kind"] == "kid" and kid["kids"]["age"] == 6
+    assert c.post("/invites/internal", headers=CIRCLE_PAGE, json=body).status_code == 409      # the same code twice
+    # The same kid again (a new code): the profile is reused, not doubled.
+    again = c.post("/invites/internal", headers=CIRCLE_PAGE, json=dict(body, code="A" * 32)).json()
+    assert again["profile"] == kid["id"]
+    assert [x["name"] for x in c.get("/profiles", headers=AUTH).json()["profiles"]].count("Lina") == 1
+    info = c.get(f"/invites/page/{body['code']}", headers=CIRCLE_PAGE).json()
+    assert info["app_link"] == r.json()["app_link"] and info["photos"] is False
+    got = c.post("/invites/redeem", json={"code": body["code"]}).json()                       # works like any invite
+    assert got["profile"]["id"] == kid["id"]
+
+
+def test_internal_invite_needs_to_know_this_servers_address(client, monkeypatch):
+    c, main = client
+    circle_setup(main, monkeypatch)
+    monkeypatch.setenv("BIPPLAY_PUBLIC_URL", "")
+    body = {"code": "B" * 32, "name": "Sam", "kind": "adult", "by": "Massi"}
+    assert c.post("/invites/internal", headers=CIRCLE_PAGE, json=body).status_code == 409
+    c.post("/invites", headers=AUTH, json={"name": "Nora", "kind": "adult", "server": SERVER})   # a parent's phone told it
+    r = c.post("/invites/internal", headers=CIRCLE_PAGE, json=body).json()
+    assert link_params(r["app_link"])["s"] == SERVER and "k" not in link_params(r["app_link"])
+
+
+def test_also_invite_to_photos_from_bipplay(client, monkeypatch):
+    from bipplay_server.invites import circle_code
+    c, main = client
+    circle_setup(main, monkeypatch)
+    assert c.get("/share", headers=AUTH).json()["circle"] is True
+    r = c.post("/invites", headers=AUTH, json={"name": "Lina", "kind": "kid", "kids": {"age": 6}, "server": SERVER,
+                                              "photos": True}).json()
+    assert r["circle"] and r["url"] == r["qr_link"] and r["url"].startswith("https://photos.example.org/join/")
+    assert "/bipplay/" not in r["url"]
+    photo_code = code_of(r["url"])
+    video_code = link_params(r["app_link"])["c"]
+    assert video_code == circle_code(LONG, photo_code) != photo_code
+    info = c.get(f"/invites/page/{video_code}", headers=CIRCLE_PAGE).json()
+    assert info["photos"] is True and info["name"] == "Lina" and info["app_link"] == r["app_link"]
+    # Without the family page (or its token too short), no photos invites.
+    monkeypatch.setattr(main, "INVITE_PAGE_TOKEN", "short-token")
+    assert c.get("/share", headers=AUTH).json()["circle"] is False
+    assert c.post("/invites", headers=AUTH, json={"name": "Sam", "kind": "adult", "server": SERVER,
+                                                  "photos": True}).status_code == 409
