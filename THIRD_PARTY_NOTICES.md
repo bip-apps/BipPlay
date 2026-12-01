@@ -133,5 +133,7 @@ It does not use any YouTube or Google logo.
 
 ## Trademarks
 
-YouTube is a trademark of Google LLC. BipPlay is not affiliated with, endorsed by or sponsored by
-YouTube or Google. Other names belong to their owners.
+YouTube and Google are trademarks of Google LLC; Fire TV and Amazon are trademarks of Amazon.com, Inc.
+or its affiliates. BipPlay is not affiliated with, endorsed by or sponsored by YouTube, Google, Amazon
+or any other company or service named here. Other names belong to their owners and are used only to
+describe what BipPlay works with. See [LEGAL.md](LEGAL.md).
