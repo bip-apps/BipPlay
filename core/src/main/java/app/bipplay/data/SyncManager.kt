@@ -28,6 +28,7 @@ object SyncManager {
         // Positions change every few seconds while playing: batch them, don't keep postponing.
         HistoryStore.onLocalChange = { schedule(delayMs = 60_000, restart = false) }
         LikeStore.onLocalChange = { schedule(delayMs = 3_000) }
+        MyPlaylistStore.onLocalChange = { schedule(delayMs = 3_000) }
         InterestStore.onChange = { schedule(delayMs = 3_000) }
     }
 
@@ -56,11 +57,14 @@ object SyncManager {
                     .put("subscriptions", SubscriptionStore.toJson())
                     .put("history", HistoryStore.toJson())
                     .put("likes", LikeStore.toJson())
+                    .put("playlists", MyPlaylistStore.toJson())
                 val merged = ServerClient.sync(state)
                 SubscriptionStore.applyMerged(merged.optJSONObject("subscriptions"))
                 HistoryStore.applyMerged(merged.optJSONObject("history"))
                 // Older servers don't know "likes": keep the phone's likes then.
                 merged.optJSONObject("likes")?.let { LikeStore.applyMerged(it) }
+                // My playlists: the same (an older server keeps none, so the phone's stay as they are).
+                merged.optJSONObject("playlists")?.let { MyPlaylistStore.applyMerged(it) }
                 // The server prepares the "For you" feed from these interests.
                 if (InterestStore.state.value.onboarded) {
                     runCatching { ServerClient.saveProfile(InterestStore.profileJson()) }

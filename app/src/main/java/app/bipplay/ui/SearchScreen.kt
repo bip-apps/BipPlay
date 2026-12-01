@@ -198,10 +198,9 @@ fun SearchScreen(
                         is ResultItem.Video -> if (item.item.held) {
                             HeldVideoRow(item.item, onOpen = { Bip.askedParent(); openVideo(item.item.url) })
                         } else {
-                            VideoRow(
+                            VideoRowWithMenu(
                                 item.item,
                                 onClick = { openVideo(item.item.url) },
-                                onLongClick = { PlayerConnection.enqueue(item.item) },
                             )
                         }
                         is ResultItem.Channel -> ChannelRow(item.item, onClick = { openChannel(item.item.url) })

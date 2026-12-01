@@ -250,6 +250,8 @@ fun FamilyInviteDialogs() {
 fun InviteConfirmDialog() {
     val offer by FamilyInvite.offered.collectAsState()
     val current = offer ?: return
+    // A friend invite (circles, public app): its own dialog; it never touches the family server settings.
+    if (current.forFriend) { FriendInviteConfirm(current) { FamilyInvite.offered.value = null }; return }
     val scope = rememberCoroutineScope()
     var busy by remember(current) { mutableStateOf(false) }
     var waiting by remember(current) { mutableStateOf(false) }   // kept, not reachable yet

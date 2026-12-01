@@ -500,6 +500,8 @@ private fun List<Recommendation>.withoutHiddenShorts(): List<Recommendation> {
 @Composable
 private fun RecommendedRow(rec: Recommendation, openVideo: (String) -> Unit, vm: ForYouViewModel) {
     var menu by remember { mutableStateOf(false) }
+    var save by remember { mutableStateOf(false) }
+    if (save) SaveToPlaylistDialog(rec.video) { save = false }
     LaunchedEffect(rec.video.url) { RecEvents.shown(rec.video.url) }
     Box {
         Column {
@@ -515,6 +517,7 @@ private fun RecommendedRow(rec: Recommendation, openVideo: (String) -> Unit, vm:
             DropdownMenuItem(text = { Text("Add to queue") }, onClick = {
                 menu = false; PlayerConnection.enqueue(rec.video)
             })
+            DropdownMenuItem(text = { Text("Save to playlist") }, onClick = { menu = false; save = true })
             DropdownMenuItem(text = { Text("Not interested") }, onClick = {
                 menu = false; InterestStore.notInterested(rec.video.url); vm.hide(rec.video.url)
             })
@@ -588,10 +591,9 @@ private fun FollowingFeed(openVideo: (String) -> Unit, openSearch: () -> Unit, o
                     }
                 }
                 items(vm.videos.withoutShortsIfHidden(), key = { it.url }) { video ->
-                    VideoRow(
+                    VideoRowWithMenu(
                         video,
                         onClick = { openVideo(video.url) },
-                        onLongClick = { PlayerConnection.enqueue(video) },
                     )
                 }
             }

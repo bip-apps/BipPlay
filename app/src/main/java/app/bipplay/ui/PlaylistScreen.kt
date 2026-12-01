@@ -76,18 +76,19 @@ fun PlaylistScreen(url: String, openVideo: (String) -> Unit) {
                             Text(" Shuffle")
                         }
                     }
+                    // Circles (public app only): share this playlist with friends or by a link.
+                    WhoCanSeeThisButton(d.name, app.bipplay.data.CircleWords.shareKey(d.url), d.videos)
                 }
                 HorizontalDivider()
             }
             itemsIndexed(d.videos) { index, video ->
-                VideoRow(
+                VideoRowWithMenu(
                     video,
                     // Tapping a video plays the playlist from there, then opens the player.
                     onClick = {
                         PlayerConnection.playAll(d.videos, index)
                         openVideo(video.url)
                     },
-                    onLongClick = { PlayerConnection.enqueue(video) },
                 )
             }
         }

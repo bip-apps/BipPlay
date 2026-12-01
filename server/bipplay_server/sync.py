@@ -10,8 +10,16 @@ State format (shared with the Android app):
                                       "updatedAt": int(ms), "deleted": bool}},
   "likes":         {"<video url>":   {"title": str, "uploader": str, "uploaderUrl": str|None,
                                       "thumbnail": str|None, "rating": 1 | -1,
+                                      "updatedAt": int(ms), "deleted": bool}},
+  "playlists":     {"pl-<id>":       {"title": str, "createdAt": int(ms),
+                                      "updatedAt": int(ms), "deleted": bool},
+                    "pl-<id> <video url>": {"title": str, "uploader": str, "thumbnail": str|None,
+                                      "durationSec": int, "pos": float,
                                       "updatedAt": int(ms), "deleted": bool}}
 }
+
+"playlists" are the profile's own playlists ("My playlists"): one entry per playlist and one per
+video in it, so adding, removing and moving videos on two devices merge without losing any.
 
 Merging is per entry: the version with the newest ``updatedAt`` wins, so a delete on one
 device (``deleted: true``) beats an older add on another, and vice versa.
@@ -21,13 +29,24 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import tempfile
 import threading
 from typing import Any
 
-SECTIONS = ("subscriptions", "history", "likes")
+SECTIONS = ("subscriptions", "history", "likes", "playlists")
 MAX_HISTORY = 3000
 MAX_SUBSCRIPTIONS = 5000
+MAX_PLAYLIST_ENTRIES = 20000   # playlists and their videos together (the app allows 200 x 5000 at most locally)
+_PLAYLIST_KEY = re.compile(r"^pl-[A-Za-z0-9_-]{6,64}( https://\S{1,500})?$")
+
+
+def _key_ok(section: str, key: Any) -> bool:
+    if not isinstance(key, str):
+        return False
+    if section == "playlists":
+        return bool(_PLAYLIST_KEY.match(key))
+    return key.startswith("https://") and len(key) <= 500
 MAX_STR = 2000
 
 
@@ -62,7 +81,7 @@ def sanitize(state: Any) -> dict[str, Any]:
         if not isinstance(entries, dict):
             continue
         for key, entry in entries.items():
-            if not isinstance(key, str) or not key.startswith("https://") or len(key) > 500:
+            if not _key_ok(section, key):
                 continue
             e = _clean_entry(entry)
             if e is not None:
@@ -87,6 +106,10 @@ def merge(a: dict[str, Any], b: dict[str, Any]) -> dict[str, Any]:
     result["subscriptions"] = dict(subs[:MAX_SUBSCRIPTIONS])
     likes = sorted(result["likes"].items(), key=lambda kv: kv[1]["updatedAt"], reverse=True)
     result["likes"] = dict(likes[:MAX_HISTORY])
+    # Playlists: when over the limit, forget old deletions before anything still in a playlist.
+    lists = sorted(result["playlists"].items(),
+                   key=lambda kv: (not kv[1].get("deleted"), kv[1]["updatedAt"]), reverse=True)
+    result["playlists"] = dict(lists[:MAX_PLAYLIST_ENTRIES])
     return result
 
 

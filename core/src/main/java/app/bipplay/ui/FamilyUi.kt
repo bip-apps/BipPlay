@@ -528,6 +528,8 @@ fun FamilyScreen() {
         if (inviting) InviteDialog(parentPin) { inviting = false }
         // Others (owner, 2026-11-30): the app with no link to this home; they can set up their own server.
         ShareWithFriendButton()
+        // Circles (public app only): friends, listed apart from the family, with Remove.
+        FriendsSection(parentPin)
     }
 }
 

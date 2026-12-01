@@ -44,7 +44,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-fun SettingsScreen(openFamily: (() -> Unit)? = null, openTour: (() -> Unit)? = null) {
+fun SettingsScreen(openFamily: (() -> Unit)? = null, openTour: (() -> Unit)? = null,
+                   openSharedOutside: (() -> Unit)? = null) {
     // Kids can't change settings (server, engines...) without a parent.
     var parentOk by remember { mutableStateOf(!app.bipplay.data.Profiles.isKid) }
     if (!parentOk) {
@@ -109,6 +110,8 @@ fun SettingsScreen(openFamily: (() -> Unit)? = null, openTour: (() -> Unit)? = n
             Text("Profiles for each person, Kids mode with allowed channels, daily limit and bedtime.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             OutlinedButton(onClick = openFamily) { Text("Family profiles & Kids mode") }
+            // Circles (public app only): what the family shares with friends and by link, with Stop / Stop all.
+            if (openSharedOutside != null) SharedOutsideRow(openSharedOutside)
         }
         // "Living room TV", "Massi's phone": how this device appears in "Watch on…" elsewhere.
         if (Settings.serverConfigured) {

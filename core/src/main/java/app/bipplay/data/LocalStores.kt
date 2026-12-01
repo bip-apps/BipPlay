@@ -47,6 +47,19 @@ abstract class SyncedStore(private val fileName: String) {
         if (local) onLocalChange?.invoke()
     }
 
+    /** Several entries in one write (e.g. a deleted playlist and its videos). */
+    @Synchronized
+    protected fun putEntries(changes: Map<String, JSONObject>) {
+        if (changes.isEmpty()) return
+        entries.putAll(changes)
+        save()
+        publish()
+        onLocalChange?.invoke()
+    }
+
+    @Synchronized
+    protected fun entry(key: String): JSONObject? = entries[key]
+
     @Synchronized
     fun toJson(): JSONObject = JSONObject().apply { entries.forEach { (k, v) -> put(k, v) } }
 
@@ -239,5 +252,94 @@ object LikeStore : SyncedStore("likes.json") {
                 .put("rating", if (rating < 0) -1 else 1)
                 .put("updatedAt", now()).put("deleted", rating == 0),
         )
+    }
+}
+
+/**
+ * My playlists: made on this phone, one copy per profile, synced through the home server when there is one
+ * (section "playlists"). The model and its rules are in MyPlaylists.kt ([PlaylistOps]).
+ */
+object MyPlaylistStore : SyncedStore("playlists.json") {
+    private val _playlists = MutableStateFlow<List<MyPlaylist>>(emptyList())
+    val playlists: StateFlow<List<MyPlaylist>> = _playlists
+
+    override fun publish() {
+        _playlists.value = PlaylistOps.build(entries.mapValues { (_, e) ->
+            PlaylistEntry(
+                title = e.optString("title"), uploader = e.optString("uploader"),
+                thumbnail = e.optString("thumbnail").ifBlank { null }, durationSec = e.optLong("durationSec"),
+                pos = e.optDouble("pos", 0.0), createdAt = e.optLong("createdAt"),
+                updatedAt = e.optLong("updatedAt"), deleted = e.optBoolean("deleted"),
+            )
+        })
+    }
+
+    fun get(id: String): MyPlaylist? = _playlists.value.firstOrNull { it.id == id }
+
+    /** Makes a playlist; its id, or null when the title is empty or there are already too many. */
+    fun create(title: String): String? {
+        val clean = PlaylistOps.cleanTitle(title)
+        val list = _playlists.value
+        if (clean.isEmpty() || list.size >= PlaylistOps.MAX_PLAYLISTS) return null
+        val id = PlaylistOps.newId()
+        val t = now()
+        putEntry(id, JSONObject().put("title", PlaylistOps.uniqueTitle(clean, list.map { it.title }))
+            .put("createdAt", t).put("updatedAt", t).put("deleted", false))
+        return id
+    }
+
+    fun rename(id: String, title: String): Boolean {
+        val clean = PlaylistOps.cleanTitle(title)
+        val e = entry(id) ?: return false
+        if (clean.isEmpty() || e.optBoolean("deleted")) return false
+        val others = _playlists.value.filter { it.id != id }.map { it.title }
+        putEntry(id, JSONObject(e.toString()).put("title", PlaylistOps.uniqueTitle(clean, others)).put("updatedAt", now()))
+        return true
+    }
+
+    /** Deletes the playlist and its videos (on every synced device). */
+    fun delete(id: String) {
+        val p = get(id)
+        val e = entry(id) ?: return
+        val t = now()
+        val changes = LinkedHashMap<String, JSONObject>()
+        changes[id] = JSONObject(e.toString()).put("deleted", true).put("updatedAt", t)
+        p?.items?.forEach { item ->
+            val key = PlaylistOps.itemKey(id, item.url)
+            entry(key)?.let { changes[key] = JSONObject(it.toString()).put("deleted", true).put("updatedAt", t) }
+        }
+        putEntries(changes)
+    }
+
+    /** Adds [video] at the end. False when it's already there, the playlist is gone or full. */
+    fun add(id: String, video: VideoItem): Boolean {
+        val p = get(id) ?: return false
+        if (p.contains(video.url) || p.items.size >= PlaylistOps.MAX_ITEMS || !video.url.startsWith("https://")) return false
+        putEntry(PlaylistOps.itemKey(id, video.url), JSONObject()
+            .put("title", video.title.take(300)).put("uploader", video.uploader.take(200))
+            .put("thumbnail", video.thumbnail ?: "").put("durationSec", video.durationSec.coerceAtLeast(0))
+            .put("pos", PlaylistOps.appendPos(p.items)).put("updatedAt", now()).put("deleted", false))
+        return true
+    }
+
+    fun remove(id: String, url: String) {
+        val key = PlaylistOps.itemKey(id, url)
+        val e = entry(key) ?: return
+        putEntry(key, JSONObject(e.toString()).put("deleted", true).put("updatedAt", now()))
+    }
+
+    /** Moves the video at index [from] to index [to]. */
+    fun move(id: String, from: Int, to: Int) {
+        val items = get(id)?.items ?: return
+        if (from !in items.indices || to !in items.indices || from == to) return
+        val t = now()
+        val pos = PlaylistOps.movePos(items, from, to)
+        val changes = LinkedHashMap<String, JSONObject>()
+        val moves = if (pos != null) listOf(items[from].url to pos) else PlaylistOps.renumber(items, from, to)
+        moves.forEach { (url, p) ->
+            val key = PlaylistOps.itemKey(id, url)
+            entry(key)?.let { changes[key] = JSONObject(it.toString()).put("pos", p).put("updatedAt", t) }
+        }
+        putEntries(changes)
     }
 }

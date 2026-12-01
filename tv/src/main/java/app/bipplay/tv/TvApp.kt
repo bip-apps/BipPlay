@@ -1132,11 +1132,20 @@ private fun TvLibrary(play: (String) -> Unit) {
     val watched = history.take(40).map {
         VideoItem(it.url, it.title, it.uploader, null, it.thumbnail, it.durationMs / 1000, -1, null, null)
     }
-    if (liked.isEmpty() && watched.isEmpty()) {
-        EmptyMessage("Your liked videos and history appear here.")
+    // My playlists (made on the phone, synced through the home server): one shelf each.
+    val mine by app.bipplay.data.MyPlaylistStore.playlists.collectAsState()
+    if (liked.isEmpty() && watched.isEmpty() && mine.all { it.items.isEmpty() }) {
+        EmptyMessage("Your liked videos, playlists and history appear here.")
         return
     }
-    TvShelves(listOf(continueWatching(), TvShelf("Liked videos", liked), TvShelf("History", watched)), play)
+    val used = mutableSetOf("Continue watching", "Liked videos", "History")   // shelves are keyed by title
+    val playlists = mine.filter { it.items.isNotEmpty() }.map { p ->
+        var title = p.title
+        var n = 2
+        while (!used.add(title)) title = "${p.title} (${n++})"
+        TvShelf(title, p.videos)
+    }
+    TvShelves(listOf(continueWatching(), TvShelf("Liked videos", liked)) + playlists + TvShelf("History", watched), play)
 }
 
 /**

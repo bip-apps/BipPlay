@@ -109,11 +109,10 @@ fun ChannelScreen(url: String, openVideo: (String) -> Unit) {
                 item { EmptyMessage("No videos") }
             }
             items(d.videos.withoutShortsIfHidden()) { video ->
-                VideoRow(
+                VideoRowWithMenu(
                     video,
                     onClick = { openVideo(video.url) },
                     showUploader = false,
-                    onLongClick = { PlayerConnection.enqueue(video) },
                 )
             }
         }

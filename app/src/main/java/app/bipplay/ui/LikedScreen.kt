@@ -27,6 +27,13 @@ fun LikedScreen(openVideo: (String) -> Unit) {
             style = MaterialTheme.typography.titleLarge,
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
         )
+        // Circles (public app only): share this list with friends or by a link.
+        androidx.compose.foundation.layout.Box(Modifier.padding(horizontal = 20.dp)) {
+            WhoCanSeeThisButton("Videos I like", app.bipplay.data.CircleWords.shareKey(null), liked.map {
+                VideoItem(url = it.url, title = it.title, uploader = it.uploader, uploaderUrl = it.uploaderUrl,
+                    thumbnail = it.thumbnail, durationSec = 0, views = -1, uploadedText = null, uploadedEpochMs = null)
+            })
+        }
         if (liked.isEmpty()) {
             EmptyMessage("Nothing liked yet.\n\nTap 👍 Like under a video: it also teaches your “For you” feed.")
             return
@@ -38,10 +45,9 @@ fun LikedScreen(openVideo: (String) -> Unit) {
                     thumbnail = l.thumbnail, durationSec = 0, views = -1,
                     uploadedText = null, uploadedEpochMs = null,
                 )
-                VideoRow(
+                VideoRowWithMenu(
                     video,
                     onClick = { openVideo(l.url) },
-                    onLongClick = { PlayerConnection.enqueue(video) },
                 )
             }
         }

@@ -35,7 +35,7 @@ Tests: `pip install -r requirements.txt httpx pytest && python -m pytest -q test
 | `GET /extract?url=` | stream URLs for one video (backup engine) |
 | `GET /search?q=`, `GET /list?url=` | search, channel/playlist videos |
 | `GET /clients` | current YouTube app versions for the BipPlay engine |
-| `POST /sync` | merge subscriptions, history and likes; returns the merged state |
+| `POST /sync` | merge subscriptions, history, likes and my playlists; returns the merged state |
 | `POST /profile` | the phone's interests (sent automatically after each sync) |
 | `GET /feed[?refresh=true]` | the prepared "For you" feed; `refresh` asks for a rebuild |
 | `POST /remote/poll`, `GET /remote/devices[?kind=all]`, `POST /remote/command` | handoff between phones and TVs (Watch on…, Up next, rename) and remote |
@@ -47,6 +47,7 @@ Tests: `pip install -r requirements.txt httpx pytest && python -m pytest -q test
 | `GET /report`, `GET /report/summary` | family report (parent PIN); weekly totals + stars per kid (not for kid profiles) |
 | `POST /kids/ask`, `GET /kids/asks`, `POST /kids/asks/{id}` | Ask a parent: a kid's request; requests (kid: their own, parent: waiting); a parent's answer `video` / `channel` / `no` (parent PIN) |
 | `GET /app/update?which=phone`, `GET /app/update/download?which=phone` | newest phone app for "Update available" |
+| `GET /circles`, `/circles/friends…`, `/circles/links…`, `/circles/shares`, `POST /circles/stop-all` | circles (public app only, `BIPPLAY_CIRCLES`): see below |
 
 ## Instant play (overnight downloads)
 
@@ -160,6 +161,34 @@ phone, 7 days, only a hash stored. Without these settings, connect new phones wi
 videos" invites make the BipPlay half here (`POST /invites/internal`: that token, and refused when the request
 came through any proxy), and Family → Invite someone → **Also invite to photos** makes one QR code, BipPic's
 invite page, for both apps. `BIPPLAY_PUBLIC_URL` (optional): this server's https:// address as phones reach it.
+
+## Circles: Family, Friends, Others (public app only)
+
+**Off unless `BIPPLAY_CIRCLES=1`** (the family's own server keeps it off: it must never be on the internet). Off, there
+are no `/circles`, `/friend` or `/s/` routes, no friend role and no `circles.db`: everything works as before. On, three
+circles with built-in rules the server applies (`bipplay_server/circles.py`, the one policy module; a share may be
+stricter than its circle, never looser):
+
+- **Family**: as today (profiles, history sync, send to the TV, kids' rules).
+- **Friends**: a parent makes a friend invite (Family → Friends → Invite a friend, `POST /circles/friends/invites`,
+  parent PIN once one is set): a QR code `bipplay://invite?c=fr-…&s=<server>&k=friend&n=<name>&f=<your first name>`
+  (one phone, 7 days, only a hash kept). The friend's phone joins (`POST /circles/friends/join`) and gets its own key
+  (`friend-…`, only its SHA-256 kept), never the family token: every family route refuses it. A friend sees only the
+  playlists an adult marked "Shared with friends" (all friends or chosen ones; `PUT /circles/friends/shares`), read-only:
+  title, the sharer's first name, and the videos (title, public video page, duration). No profile, history, TV, kids'
+  details or other names. The server's downloaded copies only with "Offline copies for friends" (off by default).
+  Optional likes. Friend gateway: `GET /friend/me`, `GET /friend/playlists[/{id}]`, `POST /friend/playlists/{id}/like`,
+  `GET /friend/playlists/{id}/videos/{n}/copy`. Removing a friend (`DELETE /circles/friends/{id}`) revokes their phones
+  at once.
+- **Others**: a link to ONE playlist (`POST /circles/links`: 1, 7 or 30 days, optional view limit). The public page
+  `/s/<token>` shows a landing page first ("See the list": chat previews don't count as views), then the titles with
+  links to the public video pages. Nothing about the family; no script (strict CSP), `no-referrer`, `noindex`,
+  `no-store`. The token is 32 random bytes, only its SHA-256 is kept. Stop one (`DELETE /circles/links/{id}`) or
+  everything shared outside the family (`POST /circles/stop-all`); `GET /circles/shares` lists views for the owner.
+  **Only with a domain:** links need the server on the internet with its own name (`BIPPLAY_PUBLIC_URL`, else the
+  address the phone uses). An IP address ("Home Wi-Fi only") or `*.ts.net` (Tailscale) is refused with a one-line
+  reason, and the app greys the option out.
+- **Kids** can't share with Friends or Others ("Ask a parent").
 
 ## Connecting a phone or TV (QR code, no long token)
 

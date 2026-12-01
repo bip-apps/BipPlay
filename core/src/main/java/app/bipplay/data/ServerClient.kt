@@ -349,6 +349,113 @@ object ServerClient {
         return Invite(page ?: app ?: json.getString("url"), app, page, circle && qr != null, qr)
     }
 
+    // ------------------------------------------------------------------ circles (public app only)
+
+    private fun Request.Builder.pin(parentPin: String?) = apply {
+        parentPin?.takeIf { it.isNotEmpty() }?.let { header("X-BipPlay-Parent-Pin", it) }
+    }
+
+    private fun jsonBody(o: JSONObject) = o.toString().toRequestBody("application/json".toMediaType())
+
+    /** The circles and whether this profile can use each now (else why); null when the server has none. */
+    fun circles(): List<Circles.Info>? {
+        val b = request("/circles")
+        val url = b.build().url.newBuilder().addQueryParameter("server", Settings.serverUrl.trimEnd('/')).build()
+        val json = try { execute(b.url(url)) } catch (e: ServerException) {
+            if (e.message?.startsWith("Server error 404") == true) return null else throw e
+        }
+        val arr = json.optJSONArray("circles") ?: return null
+        return (0 until arr.length()).map { i ->
+            val c = arr.getJSONObject(i)
+            val name = c.optString("name")
+            val access = json.optJSONObject(name)
+            val choices = c.optJSONArray("expiry_choices")
+            Circles.Info(name, c.optString("label"), c.optString("summary"),
+                available = access?.optBoolean("available", true) ?: true,
+                reason = access?.str("reason"), note = access?.str("note"),
+                expiryChoices = (0 until (choices?.length() ?: 0)).map { choices!!.getInt(it) })
+        }
+    }
+
+    fun friends(): Pair<List<Circles.Friend>, List<Circles.FriendInvite>> {
+        val json = execute(request("/circles/friends"))
+        val f = json.optJSONArray("friends") ?: JSONArray()
+        val inv = json.optJSONArray("invites") ?: JSONArray()
+        return (0 until f.length()).map { f.getJSONObject(it).let { o ->
+            Circles.Friend(o.getString("id"), o.optString("name"), o.optString("by"), o.optInt("devices")) } } to
+            (0 until inv.length()).map { inv.getJSONObject(it).let { o ->
+                Circles.FriendInvite(o.getString("id"), o.optString("name"), o.optLong("expiresAt")) } }
+    }
+
+    /** A friend invite (7 days, one phone): the app link to show as a QR code, and the code to type. */
+    fun inviteFriend(name: String, parentPin: String?): Pair<String, String> {
+        val json = execute(request("/circles/friends/invites").pin(parentPin)
+            .post(jsonBody(JSONObject().put("name", name.take(40)).put("server", Settings.serverUrl.trimEnd('/')))))
+        val host = runCatching { Settings.serverUrl.toHttpUrl().host }.getOrNull()
+        return FamilyInvite.withPin(json.getString("app_link"), host?.let(Settings::pinFor)) to json.getString("code")
+    }
+
+    fun removeFriend(id: String, parentPin: String?) {
+        execute(request("/circles/friends/${java.net.URLEncoder.encode(id, "UTF-8")}").pin(parentPin).delete())
+    }
+
+    /** Is this playlist shared with friends: null = no; else "all" (null list) or the chosen friends' ids. */
+    data class FriendsShare(val id: Long, val everyone: Boolean, val to: List<String>, val offline: Boolean, val likes: Boolean)
+
+    fun friendsShare(key: String): FriendsShare? {
+        val b = request("/circles/friends/shares")
+        val json = execute(b.url(b.build().url.newBuilder().addQueryParameter("key", key).build()))
+        if (!json.optBoolean("shared")) return null
+        val to = json.optJSONArray("to")
+        val policy = json.optJSONObject("policy") ?: JSONObject()
+        return FriendsShare(json.getLong("id"), to == null, (0 until (to?.length() ?: 0)).map { to!!.getString(it) },
+            policy.optBoolean("offline"), policy.optBoolean("likes", true))
+    }
+
+    /** Marks a playlist "Shared with friends" (all, or [to]), or updates it (same [key]). */
+    fun shareWithFriends(key: String, title: String, videos: List<VideoItem>, to: List<String>?, offline: Boolean,
+                         likes: Boolean, parentPin: String?) {
+        val o = JSONObject().put("key", key).put("title", title.take(100)).put("items", Circles.itemsJson(videos))
+            .put("to", to?.let { JSONArray(it) } ?: "all").put("offline", offline).put("likes", likes)
+        execute(request("/circles/friends/shares").pin(parentPin).put(jsonBody(o)))
+    }
+
+    fun stopFriendsShare(id: Long) { execute(request("/circles/friends/shares/$id").delete()) }
+
+    /** An outside link to one playlist (Others): [days] 1, 7 or 30; [viewLimit] optional. */
+    fun makeLink(title: String, videos: List<VideoItem>, days: Int, viewLimit: Int?, parentPin: String?): Circles.Link {
+        val o = JSONObject().put("title", title.take(100)).put("items", Circles.itemsJson(videos)).put("expiry_days", days)
+            .put("server", Settings.serverUrl.trimEnd('/'))
+        viewLimit?.let { o.put("view_limit", it) }
+        val json = execute(request("/circles/links").pin(parentPin).post(jsonBody(o)))
+        return Circles.Link(json.getLong("id"), json.getString("link"), json.getLong("expires_at"), json.optInt("count"))
+    }
+
+    /** "Shared outside the family": the family's playlists shared with friends, and its links. */
+    fun outsideShares(): List<Circles.Outside> {
+        val json = execute(request("/circles/shares"))
+        fun names(a: JSONArray?) = (0 until (a?.length() ?: 0)).map { a!!.getString(it) }
+        val friends = json.optJSONArray("friends") ?: JSONArray()
+        val links = json.optJSONArray("links") ?: JSONArray()
+        return (0 until friends.length()).map { i ->
+            val o = friends.getJSONObject(i)
+            Circles.Outside("friends", o.getLong("id"), o.optString("title"), o.optString("by"), o.optInt("count"),
+                o.optString("state"), true, o.optInt("views"), null, null, null, names(o.optJSONArray("seen")),
+                o.optInt("likes"), o.optBoolean("everyone"), names(o.optJSONArray("to")), o.str("key"))
+        } + (0 until links.length()).map { i ->
+            val o = links.getJSONObject(i)
+            Circles.Outside("link", o.getLong("id"), o.optString("title"), o.optString("by"), o.optInt("count"),
+                o.optString("state"), o.optBoolean("live"), o.optInt("views"),
+                o.optInt("view_limit").takeIf { it > 0 }, o.optLong("last_opened_at").takeIf { it > 0 },
+                o.optLong("expires_at"))
+        }
+    }
+
+    fun stopLink(id: Long) { execute(request("/circles/links/$id").delete()) }
+
+    /** Stops every link and every playlist shared with friends. */
+    fun stopAllOutside() { execute(request("/circles/stop-all").post(ByteArray(0).toRequestBody(null))) }
+
     fun kidsUnblock(key: String, parentPin: String?) {
         val builder = request("/kids/blocked")
         val url = builder.build().url.newBuilder().addQueryParameter("key", key).build()

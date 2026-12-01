@@ -32,6 +32,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.LibraryAdd
+import app.bipplay.data.VideoItem
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.PlaylistPlay
@@ -424,6 +426,24 @@ private fun VideoDetails(
                     if (showTvs) PlayOnTvSheet(info.url, info.title, info.uploader, info.thumbnail,
                         onDismiss = { showTvs = false })
                 }
+                // My playlists (both builds): save this video to one of the profile's own playlists.
+                run {
+                    var showSave by remember { mutableStateOf(false) }
+                    val mine by app.bipplay.data.MyPlaylistStore.playlists.collectAsState()
+                    val saved = mine.any { it.contains(info.url) }
+                    FilterChip(
+                        colors = activeChipColors(),
+                        selected = saved,
+                        onClick = { showSave = true },
+                        label = { Text(if (saved) "Saved" else "Save") },
+                        leadingIcon = { Icon(Icons.Default.LibraryAdd, null) },
+                    )
+                    if (showSave) SaveToPlaylistDialog(
+                        VideoItem(info.url, info.title, info.uploader, info.uploaderUrl, info.thumbnail, info.durationSec,
+                            info.views, null, null),
+                        onDismiss = { showSave = false },
+                    )
+                }
                 FilterChip(
                     colors = activeChipColors(),
                     selected = false,
@@ -461,12 +481,9 @@ private fun VideoDetails(
             HorizontalDivider()
         }
         items(info.related) { video ->
-            VideoRow(
+            VideoRowWithMenu(
                 video,
                 onClick = { openVideo(video.url) },
-                onLongClick = {
-                    PlayerConnection.enqueue(video)
-                },
             )
         }
     }

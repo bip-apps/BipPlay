@@ -124,6 +124,7 @@ fun BipPlayApp(pendingLink: MutableStateFlow<ExternalLink?>) {
     PairingConfirmDialog()
     InviteConfirmDialog()
     FamilyInviteDialogs()
+    FriendJoinedDialog(openShared = { nav.navigate("shared") { launchSingleTop = true } })
 
     // First-use tour (phone): once, on a fresh grown-up's phone; never over an invite, pairing or
     // shared link the app was opened with (that goes first). Settings can show it again.
@@ -209,17 +210,34 @@ fun BipPlayApp(pendingLink: MutableStateFlow<ExternalLink?>) {
                         openSettings = { nav.navigate("settings") },
                         openInterests = { nav.navigate("interests") { launchSingleTop = true } },
                         openLiked = { nav.navigate("liked") { launchSingleTop = true } },
+                        openMyPlaylists = { nav.navigate("myplaylists") { launchSingleTop = true } },
                         openProfiles = { nav.navigate("profiles") { launchSingleTop = true } },
                         openRemote = { nav.navigate("remote") { launchSingleTop = true } },
                         openReport = { nav.navigate("report") { launchSingleTop = true } },
+                        openShared = { nav.navigate("shared") { launchSingleTop = true } },
                     )
                 }
                 composable("remote") { RemoteScreen(openVideo = nav::openVideo) }
                 composable("report") { ReportScreen(openVideo = nav::openVideo) }
                 composable("liked") { LikedScreen(openVideo = nav::openVideo) }
+                // My playlists (both builds): the profile's own playlists.
+                composable("myplaylists") {
+                    MyPlaylistsScreen(openPlaylist = { id -> nav.navigate("myplaylist?id=" + android.net.Uri.encode(id)) })
+                }
+                composable(
+                    "myplaylist?id={id}",
+                    arguments = listOf(navArgument("id") { type = NavType.StringType }),
+                ) { entry ->
+                    val id = entry.arguments?.getString("id") ?: return@composable
+                    MyPlaylistScreen(id, openVideo = nav::openVideo, onGone = { nav.popBackStack() })
+                }
+                // Circles (public app only): a friend's "Shared with you", and "Shared outside the family".
+                composable("shared") { SharedWithYouScreen(openVideo = nav::openVideo) }
+                composable("outside") { SharedOutsideScreen() }
                 composable("downloads") { DownloadsScreen() }
                 composable("settings") {
-                    SettingsScreen(openFamily = { nav.navigate("family") }, openTour = { showTour = true })
+                    SettingsScreen(openFamily = { nav.navigate("family") }, openTour = { showTour = true },
+                        openSharedOutside = { nav.navigate("outside") { launchSingleTop = true } })
                 }
                 composable("family") { FamilyScreen() }
                 composable("profiles") {

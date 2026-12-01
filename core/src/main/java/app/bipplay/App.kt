@@ -47,6 +47,7 @@ class App : Application() {
         HistoryStore.init(this)
         InterestStore.init(this)
         LikeStore.init(this)
+        app.bipplay.data.MyPlaylistStore.init(this)
         SyncManager.init()
         app.bipplay.data.RemoteLink.init(this)
         DownloadManager.init(this)
@@ -62,6 +63,7 @@ class App : Application() {
         app.bipplay.data.WeeklyReport.schedule(this)
         app.bipplay.data.KidAlerts.schedule(this)
         app.bipplay.data.FamilyInvite.init(this)
+        app.bipplay.data.FriendCircles.init(this)   // circles (public app only; nothing in the family build)
         // Home or away: re-check the home Wi-Fi route whenever the network changes.
         runCatching {
             getSystemService(android.net.ConnectivityManager::class.java).registerDefaultNetworkCallback(

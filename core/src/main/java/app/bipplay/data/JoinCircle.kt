@@ -111,8 +111,9 @@ object JoinCircle {
         when (kind) {
             Kind.PAIRING -> Pairing.pending.value =
                 Pairing.Offer(target.server, Pairing.normalize(code), target.lan, target.fingerprint)
-            else -> FamilyInvite.offered.value =
-                FamilyInvite.Pending(target.server, code.trim(), target.lan, fingerprint = target.fingerprint)
+            else -> FamilyInvite.offered.value = if (FamilyInvite.isFriendCode(code))
+                FamilyInvite.Pending(target.server, code.trim(), null, fingerprint = target.fingerprint, friendOf = "A friend")
+            else FamilyInvite.Pending(target.server, code.trim(), target.lan, fingerprint = target.fingerprint)
         }
     }
 }

@@ -31,6 +31,9 @@ Endpoints (all require ``Authorization: Bearer <BIPPLAY_TOKEN>``):
   GET  /invites/page/{code}[/app]   for the public family page only (BIPPLAY_INVITE_PAGE_TOKEN)
   POST /invites/internal  the BipPic server makes the video half of a circle invite (same token, private
                         network only: refused when it came through any proxy)
+  Circles (public apps only, BIPPLAY_CIRCLES=1; absent otherwise): GET /circles, /circles/friends...,
+                        /circles/links, /circles/shares, /circles/stop-all (family token); POST
+                        /circles/friends/join and /friend/... (a friend's own key); /s/<token> (public link page)
   Header X-BipPlay-Profile selects the profile (default "home", the original data).
 """
 
@@ -57,6 +60,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse
 
 from . import catalog, kidsafe
+from . import circles as circles_policy
 from .safety import HELD, NO, OK, KidsSafety, level_of
 from .themes import watch_themes
 from .family import HOME, Household, allowed_channel, filter_for_kid, kid_channels, kid_status, learning_stars
@@ -534,6 +538,32 @@ def invite_page_app(code: str):
     if not os.path.isfile(apk):
         raise HTTPException(status_code=503, detail="The app isn't on the home server yet. Ask the family admin.")
     return FileResponse(apk, media_type="application/vnd.android.package-archive", filename="BipPlay.apk")
+
+
+# --------------------------------------------------------------------------- circles (public apps only)
+# Family / Friends / Others (circles.py). Off unless BIPPLAY_CIRCLES=1 (or the build's default): then there
+# are no /circles, /friend or /s/ routes, no friend role and no circles.db at all; the family is unchanged.
+
+CIRCLES = circles_policy.circles_enabled(os.environ)
+if CIRCLES:
+    from .friends import Deps as _CircleDeps, friends_router
+    from .share_gateway import share_router
+
+    def _outside_url(hint: str) -> str:
+        """This server's address as outsiders reach it: BIPPLAY_PUBLIC_URL, else the address the phone uses."""
+        return os.environ.get("BIPPLAY_PUBLIC_URL", "").strip() or (hint or "").strip()
+
+    circles_store = circles_policy.Store(os.path.join(DATA_DIR, "circles.db"))
+    _circle_deps = _CircleDeps(
+        require_token=require_token, who=who, require_parent=require_parent, limit=suggest_limit,
+        join_limit=RateLimiter(10), page_limit=RateLimiter(60), friend_limit=RateLimiter(240),
+        public_url=_outside_url,
+        fingerprint=TLS_FINGERPRINT,
+        copy=lambda url: prefetch_cache.payload(url) if PREFETCH_ENABLED else None,
+    )
+    app.include_router(friends_router(circles_store, _circle_deps))
+    app.include_router(share_router(circles_store, _circle_deps))
+    log.info("circles are on (Friends and outside links)")
 
 
 @app.get("/pair")

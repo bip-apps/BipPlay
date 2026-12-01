@@ -43,10 +43,16 @@ object FamilyInvite {
     private val mutex = Mutex()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    /** [kidName] / [kidAge]: an invite for a kid (the phone is a kid's phone from the start). */
+    /**
+     * [kidName] / [kidAge]: an invite for a kid (the phone is a kid's phone from the start).
+     * [friendOf]: a FRIEND invite (public app, circles: `&k=friend&n=<friend>&f=<who invites>`, or a typed
+     * `fr-…` code): the phone gets its own friend key, never the family's token ([FriendCircles.join]).
+     */
     data class Pending(val server: String, val code: String, val lan: String?,
-                       val kidName: String? = null, val kidAge: Int? = null, val fingerprint: String? = null) {
+                       val kidName: String? = null, val kidAge: Int? = null, val fingerprint: String? = null,
+                       val friendOf: String? = null, val friendName: String? = null) {
         val forKid: Boolean get() = kidName != null
+        val forFriend: Boolean get() = friendOf != null
         val host: String get() = runCatching { server.toHttpUrl().host }.getOrDefault(server)
         fun toJson(): String = JSONObject().put("s", server).put("c", code).put("l", lan ?: "")
             .put("kn", kidName ?: "").put("ka", kidAge ?: 0).put("fp", fingerprint ?: "").toString()
@@ -81,6 +87,9 @@ object FamilyInvite {
         }
     }
 
+    /** A friend invite's code (circles, public app): `fr-` and a long random part. */
+    fun isFriendCode(code: String): Boolean = code.trim().startsWith("fr-")
+
     /** An invite code as typed (the `c=` of the link: 16 to 64 letters, digits, - and _). */
     fun looksLikeCode(text: String): Boolean =
         text.trim().let { c -> c.length in 16..64 && c.all { it.isLetterOrDigit() || it == '-' || it == '_' } }
@@ -109,6 +118,11 @@ object FamilyInvite {
             ?: if (params["k"] == "kid") "Kid" else null
         // A malformed fingerprint refuses the invite (never used silently without it).
         val fp = params["fp"]?.let { CertPin.normalize(it) ?: return null }
+        if (params["k"] == "friend" || isFriendCode(code)) {
+            return Pending(server, code, null, fingerprint = fp,
+                friendOf = params["f"]?.trim()?.take(40)?.ifEmpty { null } ?: "A friend",
+                friendName = params["n"]?.trim()?.take(40)?.ifEmpty { null })
+        }
         return Pending(server, code, params["l"]?.takeIf(Pairing::isPrivateIpv4), kidName,
             params["a"]?.toIntOrNull()?.takeIf { it in 3..17 }, fp)
     }

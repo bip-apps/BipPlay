@@ -11,10 +11,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.Settings
@@ -44,9 +46,11 @@ fun LibraryScreen(
     openSettings: () -> Unit,
     openInterests: () -> Unit = {},
     openLiked: () -> Unit = {},
+    openMyPlaylists: () -> Unit = {},
     openProfiles: () -> Unit = {},
     openRemote: () -> Unit = {},
     openReport: () -> Unit = {},
+    openShared: () -> Unit = {},
 ) {
     val history by HistoryStore.history.collectAsState()
     var confirmClear by remember { mutableStateOf(false) }
@@ -71,11 +75,16 @@ fun LibraryScreen(
             HorizontalDivider()
             LinkRow(Icons.Default.Download, "Downloads", openDownloads)
             LinkRow(Icons.Default.ThumbUp, "Liked videos", openLiked)
+            LinkRow(Icons.AutoMirrored.Filled.PlaylistPlay, "My playlists", openMyPlaylists)
             LinkRow(Icons.Default.Favorite, "My interests", openInterests)
             if (app.bipplay.data.Settings.serverConfigured)
                 LinkRow(Icons.Default.Tv, "TV remote", openRemote)
             if (app.bipplay.data.Settings.serverConfigured && !app.bipplay.data.Profiles.isKid)
                 LinkRow(Icons.Default.BarChart, "Family report", openReport)
+            // Circles (public app only): playlists friends share with this phone.
+            val friendCircles by app.bipplay.data.FriendCircles.circles.collectAsState()
+            if (app.bipplay.data.Circles.ENABLED && friendCircles.isNotEmpty())
+                LinkRow(Icons.Default.Group, "Shared with you", openShared)
             LinkRow(Icons.Default.Settings, "Settings", openSettings)
             HorizontalDivider()
             Row(Modifier.padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -95,10 +104,10 @@ fun LibraryScreen(
             }
         }
         items(history, key = { it.url }) { h ->
-            VideoRow(
+            VideoRowWithMenu(
                 VideoItem(h.url, h.title, h.uploader, null, h.thumbnail, h.durationMs / 1000, -1, null, null),
                 onClick = { openVideo(h.url) },
-                onLongClick = { removeUrl = h.url },
+                extra = listOf("Remove from history" to { removeUrl = h.url }),
                 progress = if (h.durationMs > 0) (h.positionMs.toFloat() / h.durationMs).coerceIn(0f, 1f) else null,
             )
         }
