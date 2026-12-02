@@ -78,9 +78,10 @@ object Settings {
         get() = prefs.getString("bip_hidden_on", "") ?: ""
         set(v) = prefs.edit().putString("bip_hidden_on", v).apply()
 
-    // Take it with you: copies of home videos on the phone (charging + Wi-Fi)
+    // Take it with you: copies of home videos on the phone (charging + Wi-Fi). The default comes from
+    // the build (Defaults.AUTO_COPIES: on in the family build, off in the public one); a saved choice wins.
     var takeItWithYou: Boolean
-        get() = bool("take_it_with_you", true)
+        get() = bool("take_it_with_you", Defaults.AUTO_COPIES)
         set(v) = setBool("take_it_with_you", v)
     var takeItWithYouGb: Int
         get() = prefs.getInt("take_it_with_you_gb", 4)
@@ -97,9 +98,24 @@ object Settings {
         get() = bool("history", true)
         set(v) = setBool("history", v)
 
+    /** Public build: check GitHub once a day for engine rules (Settings → Video engines). Family build: unused. */
+    var engineRulesOnline: Boolean
+        get() = bool("engine_rules_online", true)
+        set(v) = setBool("engine_rules_online", v)
+
+    /** Grown-ups: ask before playing a video YouTube marks for viewer discretion (kids: always refused). */
+    var askViewerDiscretion: Boolean
+        get() = bool("ask_viewer_discretion", true)
+        set(v) = setBool("ask_viewer_discretion", v)
+
     // Engines (the server engine additionally needs the server to be set up)
     fun engineEnabled(engine: Engine): Boolean = bool("engine_${engine.name}", true)
     fun setEngineEnabled(engine: Engine, value: Boolean) = setBool("engine_${engine.name}", value)
+
+    /** Settings → Video engines: try this engine first (null = automatic, the router decides). */
+    var preferredEngine: Engine?
+        get() = prefs.getString("engine_preferred", null)?.let { n -> Engine.entries.firstOrNull { it.name == n } }
+        set(v) = prefs.edit().putString("engine_preferred", v?.name).apply()
 
     // Home server
     var serverUrl: String

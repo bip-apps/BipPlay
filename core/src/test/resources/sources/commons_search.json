@@ -1,0 +1,618 @@
+{
+ "warnings": {
+  "main": {
+   "warnings": "Unrecognized parameter: iiurlwidth."
+  }
+ },
+ "batchcomplete": true,
+ "continue": {
+  "gsroffset": 3,
+  "continue": "gsroffset||"
+ },
+ "query": {
+  "pages": [
+   {
+    "pageid": 125913691,
+    "ns": 6,
+    "title": "File:Mount Merapi Landscape.webm",
+    "index": 3,
+    "imagerepository": "local",
+    "videoinfo": [
+     {
+      "size": 69448331,
+      "width": 1920,
+      "height": 1080,
+      "duration": 60.488,
+      "url": "https://upload.wikimedia.org/wikipedia/commons/4/45/Mount_Merapi_Landscape.webm?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "descriptionurl": "https://commons.wikimedia.org/wiki/File:Mount_Merapi_Landscape.webm",
+      "descriptionshorturl": "https://commons.wikimedia.org/wiki/Special:Redirect/page/125913691",
+      "extmetadata": {
+       "ObjectName": {
+        "value": "Mount Merapi Landscape",
+        "source": "mediawiki-metadata"
+       },
+       "Categories": {
+        "value": "Self-published work|Videos from Indonesia|Volcanoes in Asia in 2014|Merapi in 2014",
+        "source": "commons-categories",
+        "hidden": ""
+       },
+       "ImageDescription": {
+        "value": "A view of Mt. Merapi and its surrounding landscape at elevation.",
+        "source": "commons-desc-page"
+       },
+       "DateTimeOriginal": {
+        "value": "2014-01-22",
+        "source": "commons-desc-page"
+       },
+       "Credit": {
+        "value": "<span class=\"int-own-work\" lang=\"en\">Own work</span>",
+        "source": "commons-desc-page"
+       },
+       "Artist": {
+        "value": "<a href=\"//commons.wikimedia.org/wiki/User:Spontaneous_Symmetry\" title=\"User:Spontaneous Symmetry\">Joaquim Baeta</a>",
+        "source": "commons-desc-page"
+       },
+       "LicenseShortName": {
+        "value": "CC BY 4.0",
+        "source": "commons-desc-page",
+        "hidden": ""
+       },
+       "UsageTerms": {
+        "value": "Creative Commons Attribution 4.0",
+        "source": "commons-desc-page"
+       },
+       "AttributionRequired": {
+        "value": "true",
+        "source": "commons-desc-page",
+        "hidden": ""
+       },
+       "LicenseUrl": {
+        "value": "https://creativecommons.org/licenses/by/4.0",
+        "source": "commons-desc-page"
+       },
+       "Restrictions": {
+        "value": "",
+        "source": "commons-desc-page",
+        "hidden": ""
+       },
+       "License": {
+        "value": "cc-by-4.0",
+        "source": "commons-templates",
+        "hidden": ""
+       }
+      },
+      "mime": "video/webm",
+      "derivatives": [
+       {
+        "src": "https://upload.wikimedia.org/wikipedia/commons/transcoded/4/45/Mount_Merapi_Landscape.webm/Mount_Merapi_Landscape.webm.240p.vp9.webm",
+        "type": "video/webm; codecs=\"vp9, opus\"",
+        "transcodekey": "240p.vp9.webm",
+        "width": 426,
+        "height": 240,
+        "bandwidth": 126952
+       },
+       {
+        "src": "https://upload.wikimedia.org/wikipedia/commons/transcoded/4/45/Mount_Merapi_Landscape.webm/Mount_Merapi_Landscape.webm.360p.mpeg4.mov",
+        "type": "video/quicktime; codecs=\"mp4v\"",
+        "transcodekey": "360p.mpeg4.mov",
+        "width": 640,
+        "height": 360,
+        "bandwidth": 712488
+       },
+       {
+        "src": "https://upload.wikimedia.org/wikipedia/commons/transcoded/4/45/Mount_Merapi_Landscape.webm/Mount_Merapi_Landscape.webm.480p.vp9.webm",
+        "type": "video/webm; codecs=\"vp9, opus\"",
+        "transcodekey": "480p.vp9.webm",
+        "width": 854,
+        "height": 480,
+        "bandwidth": 343656
+       },
+       {
+        "src": "https://upload.wikimedia.org/wikipedia/commons/transcoded/4/45/Mount_Merapi_Landscape.webm/Mount_Merapi_Landscape.webm.1080p.vp9.webm",
+        "type": "video/webm; codecs=\"vp9, opus\"",
+        "transcodekey": "1080p.vp9.webm",
+        "width": 1920,
+        "height": 1080,
+        "bandwidth": 1461200
+       }
+      ]
+     }
+    ],
+    "categories": [
+     {
+      "ns": 14,
+      "title": "Category:Merapi in 2014"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Videos from Indonesia"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Volcanoes in Asia in 2014"
+     }
+    ]
+   },
+   {
+    "pageid": 132295995,
+    "ns": 6,
+    "title": "File:Volcan CM1.mpg",
+    "index": 2,
+    "imagerepository": "local",
+    "videoinfo": [
+     {
+      "size": 101974016,
+      "width": 1920,
+      "height": 1080,
+      "duration": 98.76,
+      "url": "https://upload.wikimedia.org/wikipedia/commons/e/ec/Volcan_CM1.mpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "descriptionurl": "https://commons.wikimedia.org/wiki/File:Volcan_CM1.mpg",
+      "descriptionshorturl": "https://commons.wikimedia.org/wiki/Special:Redirect/page/132295995",
+      "extmetadata": {
+       "ObjectName": {
+        "value": "Volcan CM1",
+        "source": "mediawiki-metadata"
+       },
+       "Categories": {
+        "value": "Self-published work|Models of volcanoes",
+        "source": "commons-categories",
+        "hidden": ""
+       },
+       "ImageDescription": {
+        "value": "Modelisation d'une eruption volcanique effusive en classe de CM1",
+        "source": "commons-desc-page"
+       },
+       "DateTimeOriginal": {
+        "value": "2023-05-24",
+        "source": "commons-desc-page"
+       },
+       "Credit": {
+        "value": "<span class=\"int-own-work\" lang=\"en\">Own work</span>",
+        "source": "commons-desc-page"
+       },
+       "Artist": {
+        "value": "<a href=\"//commons.wikimedia.org/w/index.php?title=User:EEPU.Mademoiselle&amp;action=edit&amp;redlink=1\" class=\"new\" title=\"User:EEPU.Mademoiselle (page does not exist)\">EEPU.Mademoiselle</a>",
+        "source": "commons-desc-page"
+       },
+       "LicenseShortName": {
+        "value": "CC BY-SA 4.0",
+        "source": "commons-desc-page",
+        "hidden": ""
+       },
+       "UsageTerms": {
+        "value": "Creative Commons Attribution-Share Alike 4.0",
+        "source": "commons-desc-page"
+       },
+       "AttributionRequired": {
+        "value": "true",
+        "source": "commons-desc-page",
+        "hidden": ""
+       },
+       "LicenseUrl": {
+        "value": "https://creativecommons.org/licenses/by-sa/4.0",
+        "source": "commons-desc-page"
+       },
+       "Restrictions": {
+        "value": "",
+        "source": "commons-desc-page",
+        "hidden": ""
+       },
+       "License": {
+        "value": "cc-by-sa-4.0",
+        "source": "commons-templates",
+        "hidden": ""
+       }
+      },
+      "mime": "video/mpeg",
+      "derivatives": [
+       {
+        "src": "https://upload.wikimedia.org/wikipedia/commons/transcoded/e/ec/Volcan_CM1.mpg/Volcan_CM1.mpg.240p.vp9.webm",
+        "type": "video/webm; codecs=\"vp9, opus\"",
+        "transcodekey": "240p.vp9.webm",
+        "width": 426,
+        "height": 240,
+        "bandwidth": 92576
+       },
+       {
+        "src": "https://upload.wikimedia.org/wikipedia/commons/transcoded/e/ec/Volcan_CM1.mpg/Volcan_CM1.mpg.360p.mpeg4.mov",
+        "type": "video/quicktime; codecs=\"mp4v\"",
+        "transcodekey": "360p.mpeg4.mov",
+        "width": 640,
+        "height": 360,
+        "bandwidth": 964624
+       },
+       {
+        "src": "https://upload.wikimedia.org/wikipedia/commons/transcoded/e/ec/Volcan_CM1.mpg/Volcan_CM1.mpg.480p.vp9.webm",
+        "type": "video/webm; codecs=\"vp9, opus\"",
+        "transcodekey": "480p.vp9.webm",
+        "width": 854,
+        "height": 480,
+        "bandwidth": 364904
+       },
+       {
+        "src": "https://upload.wikimedia.org/wikipedia/commons/transcoded/e/ec/Volcan_CM1.mpg/Volcan_CM1.mpg.1080p.vp9.webm",
+        "type": "video/webm; codecs=\"vp9, opus\"",
+        "transcodekey": "1080p.vp9.webm",
+        "width": 1920,
+        "height": 1080,
+        "bandwidth": 2339400
+       }
+      ]
+     }
+    ],
+    "categories": [
+     {
+      "ns": 14,
+      "title": "Category:Models of volcanoes"
+     }
+    ]
+   },
+   {
+    "pageid": 141379435,
+    "ns": 6,
+    "title": "File:007 Volcano eruption of Litli-Hrútur in Iceland in 2023 Video by Giles Laurent.webm",
+    "index": 1,
+    "imagerepository": "local",
+    "videoinfo": [
+     {
+      "size": 54151912,
+      "width": 3840,
+      "height": 2160,
+      "duration": 23.837,
+      "url": "https://upload.wikimedia.org/wikipedia/commons/5/53/007_Volcano_eruption_of_Litli-Hr%C3%BAtur_in_Iceland_in_2023_Video_by_Giles_Laurent.webm?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "descriptionurl": "https://commons.wikimedia.org/wiki/File:007_Volcano_eruption_of_Litli-Hr%C3%BAtur_in_Iceland_in_2023_Video_by_Giles_Laurent.webm",
+      "descriptionshorturl": "https://commons.wikimedia.org/wiki/Special:Redirect/page/141379435",
+      "extmetadata": {
+       "ObjectName": {
+        "value": "007 Volcano eruption of Litli-Hrútur in Iceland in 2023 Video by Giles Laurent",
+        "source": "mediawiki-metadata"
+       },
+       "Categories": {
+        "value": "Featured media|2023 Fagradalsfjall eruption|Self-published work|Featured pictures on Wikipedia, English|Media of the day|Lava dome fountains|Files with closed captioning in English|Videos of 2023|Files with coordinates missing SDC location of creation|Uploaded via Campaign:wsc-int|Drone videos from Iceland|Images from Wiki Science Competition 2023 in the rest of the world|Non-photographic media from Wiki Science Competition 2023|Featured media by Giles Laurent|Awarded pictures by Giles Laurent|Videos by Giles Laurent|Videos of volcanic eruptions|National finalists for the Non-photographic media category from Wiki Science Competition 2023|Files with Assessments template missing SDC Commons no value quality assessment|Files with closed captioning in Russian|Language-neutral videos|Convecting lava lakes|Files with closed captioning in Arabic|Featured media of drone videos|Drone videos of volcanoes|Active lava lakes in 2023|Lava fountains in 2023|Featured media uploaded by Giles Laurent|Aerial videos of volcanic eruptions in Iceland",
+        "source": "commons-categories",
+        "hidden": ""
+       },
+       "ImageDescription": {
+        "value": "Volcano eruption next to Litli-Hrútur in Iceland in 2023 recorded from up close with a drone. Such a video was only made possible by the use of new technologies, since it is otherwise impossible to safely observe an erupting volcano at such close range. As the lava gets ejected from the warmest place, its temperature quickly decreases and the lava changes its color from yellow to orange, to red, to brown, and finally to black. Video recorded by Giles Laurent",
+        "source": "commons-desc-page"
+       },
+       "DateTimeOriginal": {
+        "value": "2023-07-26",
+        "source": "commons-desc-page"
+       },
+       "Credit": {
+        "value": "<span class=\"int-own-work\" lang=\"en\">Own work</span>, from <a rel=\"nofollow\" class=\"external text\" href=\"https://gileslaurent.com\">gileslaurent.com</a>",
+        "source": "commons-desc-page"
+       },
+       "Artist": {
+        "value": "<a href=\"//commons.wikimedia.org/wiki/User:Giles_Laurent\" title=\"User:Giles Laurent\">Giles Laurent</a>",
+        "source": "commons-desc-page"
+       },
+       "LicenseShortName": {
+        "value": "CC BY-SA 4.0",
+        "source": "commons-desc-page",
+        "hidden": ""
+       },
+       "UsageTerms": {
+        "value": "Creative Commons Attribution-Share Alike 4.0",
+        "source": "commons-desc-page"
+       },
+       "AttributionRequired": {
+        "value": "true",
+        "source": "commons-desc-page",
+        "hidden": ""
+       },
+       "LicenseUrl": {
+        "value": "https://creativecommons.org/licenses/by-sa/4.0",
+        "source": "commons-desc-page"
+       },
+       "Restrictions": {
+        "value": "",
+        "source": "commons-desc-page",
+        "hidden": ""
+       },
+       "License": {
+        "value": "cc-by-sa-4.0",
+        "source": "commons-templates",
+        "hidden": ""
+       }
+      },
+      "mime": "video/webm",
+      "derivatives": [
+       {
+        "src": "https://upload.wikimedia.org/wikipedia/commons/transcoded/5/53/007_Volcano_eruption_of_Litli-Hr%C3%BAtur_in_Iceland_in_2023_Video_by_Giles_Laurent.webm/007_Volcano_eruption_of_Litli-Hr%C3%BAtur_in_Iceland_in_2023_Video_by_Giles_Laurent.webm.3x1080p.vp9.mpd",
+        "type": "application/dash+xml",
+        "transcodekey": "3x1080p.vp9.mpd",
+        "width": 1920,
+        "height": 1080,
+        "bandwidth": -1
+       },
+       {
+        "src": "https://upload.wikimedia.org/wikipedia/commons/transcoded/5/53/007_Volcano_eruption_of_Litli-Hr%C3%BAtur_in_Iceland_in_2023_Video_by_Giles_Laurent.webm/007_Volcano_eruption_of_Litli-Hr%C3%BAtur_in_Iceland_in_2023_Video_by_Giles_Laurent.webm.240p.vp9.webm",
+        "type": "video/webm; codecs=\"vp9, opus\"",
+        "transcodekey": "240p.vp9.webm",
+        "width": 426,
+        "height": 240,
+        "bandwidth": 304936
+       },
+       {
+        "src": "https://upload.wikimedia.org/wikipedia/commons/transcoded/5/53/007_Volcano_eruption_of_Litli-Hr%C3%BAtur_in_Iceland_in_2023_Video_by_Giles_Laurent.webm/007_Volcano_eruption_of_Litli-Hr%C3%BAtur_in_Iceland_in_2023_Video_by_Giles_Laurent.webm.360p.mpeg4.mov",
+        "type": "video/quicktime; codecs=\"mp4v\"",
+        "transcodekey": "360p.mpeg4.mov",
+        "width": 640,
+        "height": 360,
+        "bandwidth": 1135824
+       },
+       {
+        "src": "https://upload.wikimedia.org/wikipedia/commons/transcoded/5/53/007_Volcano_eruption_of_Litli-Hr%C3%BAtur_in_Iceland_in_2023_Video_by_Giles_Laurent.webm/007_Volcano_eruption_of_Litli-Hr%C3%BAtur_in_Iceland_in_2023_Video_by_Giles_Laurent.webm.480p.vp9.webm",
+        "type": "video/webm; codecs=\"vp9, opus\"",
+        "transcodekey": "480p.vp9.webm",
+        "width": 854,
+        "height": 480,
+        "bandwidth": 995416
+       },
+       {
+        "src": "https://upload.wikimedia.org/wikipedia/commons/transcoded/5/53/007_Volcano_eruption_of_Litli-Hr%C3%BAtur_in_Iceland_in_2023_Video_by_Giles_Laurent.webm/007_Volcano_eruption_of_Litli-Hr%C3%BAtur_in_Iceland_in_2023_Video_by_Giles_Laurent.webm.1080p.vp9.webm",
+        "type": "video/webm; codecs=\"vp9, opus\"",
+        "transcodekey": "1080p.vp9.webm",
+        "width": 1920,
+        "height": 1080,
+        "bandwidth": 3953456
+       }
+      ]
+     }
+    ],
+    "categories": [
+     {
+      "ns": 14,
+      "title": "Category:2023 Fagradalsfjall eruption"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Active lava lakes in 2023"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Aerial videos of volcanic eruptions in Iceland"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Convecting lava lakes"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Drone videos from Iceland"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Drone videos of volcanoes"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Language-neutral videos"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Lava dome fountains"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Lava fountains in 2023"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Media of the day"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Videos by Giles Laurent"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Videos of 2023"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Videos of volcanic eruptions"
+     }
+    ]
+   },
+   {
+    "pageid": 1,
+    "ns": 6,
+    "title": "File:No licence video.webm",
+    "index": 4,
+    "imagerepository": "local",
+    "videoinfo": [
+     {
+      "size": 69448331,
+      "width": 1920,
+      "height": 1080,
+      "duration": 60.488,
+      "url": "https://upload.wikimedia.org/wikipedia/commons/4/45/Mount_Merapi_Landscape.webm?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "descriptionurl": "https://commons.wikimedia.org/wiki/File:Mount_Merapi_Landscape.webm",
+      "descriptionshorturl": "https://commons.wikimedia.org/wiki/Special:Redirect/page/125913691",
+      "extmetadata": {
+       "ObjectName": {
+        "value": "Mount Merapi Landscape",
+        "source": "mediawiki-metadata"
+       },
+       "Categories": {
+        "value": "Self-published work|Videos from Indonesia|Volcanoes in Asia in 2014|Merapi in 2014",
+        "source": "commons-categories",
+        "hidden": ""
+       },
+       "ImageDescription": {
+        "value": "A view of Mt. Merapi and its surrounding landscape at elevation.",
+        "source": "commons-desc-page"
+       },
+       "DateTimeOriginal": {
+        "value": "2014-01-22",
+        "source": "commons-desc-page"
+       },
+       "Credit": {
+        "value": "<span class=\"int-own-work\" lang=\"en\">Own work</span>",
+        "source": "commons-desc-page"
+       },
+       "Artist": {
+        "value": "<a href=\"//commons.wikimedia.org/wiki/User:Spontaneous_Symmetry\" title=\"User:Spontaneous Symmetry\">Joaquim Baeta</a>",
+        "source": "commons-desc-page"
+       },
+       "AttributionRequired": {
+        "value": "true",
+        "source": "commons-desc-page",
+        "hidden": ""
+       },
+       "Restrictions": {
+        "value": "",
+        "source": "commons-desc-page",
+        "hidden": ""
+       }
+      },
+      "mime": "video/webm",
+      "derivatives": [
+       {
+        "src": "https://upload.wikimedia.org/wikipedia/commons/transcoded/4/45/Mount_Merapi_Landscape.webm/Mount_Merapi_Landscape.webm.240p.vp9.webm",
+        "type": "video/webm; codecs=\"vp9, opus\"",
+        "transcodekey": "240p.vp9.webm",
+        "width": 426,
+        "height": 240,
+        "bandwidth": 126952
+       },
+       {
+        "src": "https://upload.wikimedia.org/wikipedia/commons/transcoded/4/45/Mount_Merapi_Landscape.webm/Mount_Merapi_Landscape.webm.360p.mpeg4.mov",
+        "type": "video/quicktime; codecs=\"mp4v\"",
+        "transcodekey": "360p.mpeg4.mov",
+        "width": 640,
+        "height": 360,
+        "bandwidth": 712488
+       },
+       {
+        "src": "https://upload.wikimedia.org/wikipedia/commons/transcoded/4/45/Mount_Merapi_Landscape.webm/Mount_Merapi_Landscape.webm.480p.vp9.webm",
+        "type": "video/webm; codecs=\"vp9, opus\"",
+        "transcodekey": "480p.vp9.webm",
+        "width": 854,
+        "height": 480,
+        "bandwidth": 343656
+       },
+       {
+        "src": "https://upload.wikimedia.org/wikipedia/commons/transcoded/4/45/Mount_Merapi_Landscape.webm/Mount_Merapi_Landscape.webm.1080p.vp9.webm",
+        "type": "video/webm; codecs=\"vp9, opus\"",
+        "transcodekey": "1080p.vp9.webm",
+        "width": 1920,
+        "height": 1080,
+        "bandwidth": 1461200
+       }
+      ]
+     }
+    ],
+    "categories": [
+     {
+      "ns": 14,
+      "title": "Category:Merapi in 2014"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Videos from Indonesia"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Volcanoes in Asia in 2014"
+     }
+    ]
+   },
+   {
+    "pageid": 2,
+    "ns": 6,
+    "title": "File:Old theora clip.ogv",
+    "index": 5,
+    "imagerepository": "local",
+    "videoinfo": [
+     {
+      "size": 101974016,
+      "width": 1920,
+      "height": 1080,
+      "duration": 98.76,
+      "url": "https://upload.wikimedia.org/wikipedia/commons/0/00/Old_theora_clip.ogv",
+      "descriptionurl": "https://commons.wikimedia.org/wiki/File:Volcan_CM1.mpg",
+      "descriptionshorturl": "https://commons.wikimedia.org/wiki/Special:Redirect/page/132295995",
+      "extmetadata": {
+       "ObjectName": {
+        "value": "Volcan CM1",
+        "source": "mediawiki-metadata"
+       },
+       "Categories": {
+        "value": "Self-published work|Models of volcanoes",
+        "source": "commons-categories",
+        "hidden": ""
+       },
+       "ImageDescription": {
+        "value": "Modelisation d'une eruption volcanique effusive en classe de CM1",
+        "source": "commons-desc-page"
+       },
+       "DateTimeOriginal": {
+        "value": "2023-05-24",
+        "source": "commons-desc-page"
+       },
+       "Credit": {
+        "value": "<span class=\"int-own-work\" lang=\"en\">Own work</span>",
+        "source": "commons-desc-page"
+       },
+       "Artist": {
+        "value": "<a href=\"//commons.wikimedia.org/w/index.php?title=User:EEPU.Mademoiselle&amp;action=edit&amp;redlink=1\" class=\"new\" title=\"User:EEPU.Mademoiselle (page does not exist)\">EEPU.Mademoiselle</a>",
+        "source": "commons-desc-page"
+       },
+       "LicenseShortName": {
+        "value": "CC BY-SA 4.0",
+        "source": "commons-desc-page",
+        "hidden": ""
+       },
+       "UsageTerms": {
+        "value": "Creative Commons Attribution-Share Alike 4.0",
+        "source": "commons-desc-page"
+       },
+       "AttributionRequired": {
+        "value": "true",
+        "source": "commons-desc-page",
+        "hidden": ""
+       },
+       "LicenseUrl": {
+        "value": "https://creativecommons.org/licenses/by-sa/4.0",
+        "source": "commons-desc-page"
+       },
+       "Restrictions": {
+        "value": "",
+        "source": "commons-desc-page",
+        "hidden": ""
+       },
+       "License": {
+        "value": "cc-by-sa-4.0",
+        "source": "commons-templates",
+        "hidden": ""
+       }
+      },
+      "mime": "video/ogg",
+      "derivatives": [
+       {
+        "src": "https://upload.wikimedia.org/wikipedia/commons/transcoded/0/00/Old_theora_clip.ogv/Old_theora_clip.ogv.480p.ogv",
+        "type": "video/ogg; codecs=\"theora, vorbis\"",
+        "transcodekey": "480p.ogv",
+        "width": 854,
+        "height": 480
+       }
+      ]
+     }
+    ],
+    "categories": [
+     {
+      "ns": 14,
+      "title": "Category:Models of volcanoes"
+     }
+    ]
+   }
+  ]
+ },
+ "limits": {
+  "categories": 500
+ }
+}

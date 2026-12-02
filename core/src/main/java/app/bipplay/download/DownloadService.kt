@@ -20,6 +20,7 @@ import app.bipplay.core.R
 import app.bipplay.data.Http
 import app.bipplay.data.AStream
 import app.bipplay.data.Engine
+import app.bipplay.data.Purpose
 import app.bipplay.data.Resolved
 import app.bipplay.data.Resolver
 import app.bipplay.player.StreamPicker
@@ -84,12 +85,14 @@ class DownloadService : Service() {
         DownloadManager.update(task.id) { it.copy(state = DownloadState.DOWNLOADING) }
         val exclude = mutableSetOf<Engine>()
         repeat(3) { attempt ->
-            val r = Resolver.resolve(task.url, force = attempt > 0, exclude = exclude)
+            // Keeping a video: the router asks the home server first while it's reachable and healthy.
+            val r = Resolver.resolve(task.url, force = attempt > 0, exclude = exclude, purpose = Purpose.DOWNLOAD)
             try {
-                runWith(task, r)
+                if (r.origin != null) sourceDownload(task, r) else runWith(task, r)
                 return
             } catch (e: IOException) {
-                if (attempt == 2) throw e
+                if (attempt == 2 || r.origin != null && attempt == 1) throw e
+                if (r.origin != null) return@repeat // a legal source: try its file once more (no engines involved)
                 Log.w(TAG, "Download via ${r.engine.label} failed, trying another engine", e)
                 Resolver.reportPlaybackFailure(r.engine, e.message)
                 exclude += r.engine
@@ -148,6 +151,47 @@ class DownloadService : Service() {
             it.copy(state = DownloadState.DONE, progress = 1f, resultUri = uri.toString(), mime = mime)
         }
         notifyDone(task, displayName)
+    }
+
+    /**
+     * A legal source's own file (NASA, Blender, Internet Archive, Commons, PeerTube, podcasts), kept
+     * as published, only when the source allows it, with its credits and licence in a small text
+     * file next to it (docs/SOURCES.md).
+     */
+    private suspend fun sourceDownload(task: DownloadTask, r: Resolved) {
+        val origin = r.origin ?: return
+        if (!origin.downloadAllowed) throw IOException("This source doesn't allow downloads of this item")
+        val stream = when (task.kind) {
+            DownloadKind.AUDIO -> r.streams.filter { it.kind == app.bipplay.data.StreamKind.AUDIO }.maxByOrNull { it.bitrate }
+                ?: throw IOException("No audio file for this item")
+            DownloadKind.VIDEO -> task.height?.let { h -> r.streams.firstOrNull { it.kind != app.bipplay.data.StreamKind.AUDIO && it.height == h } }
+                ?: StreamPicker.bestMuxed(r, task.height ?: 1080)
+                ?: r.streams.firstOrNull()
+                ?: throw IOException("No file for this item")
+        }
+        val safeName = task.title.replace(Regex("[\\\\/:*?\"<>|]"), "_").take(120)
+        val work = File(filesDir, "partial").apply { mkdirs() }
+        val raw = File(work, "${task.id}_source")
+        fetch(stream, raw, task) { it }
+        val ext = stream.container.ifBlank { "bin" }
+        val mime = stream.mimeType.ifBlank { if (stream.kind == app.bipplay.data.StreamKind.AUDIO) "audio/mpeg" else "video/mp4" }
+        val name = "$safeName.$ext"
+        val uri = saveToDownloads(raw, name, mime)
+        raw.delete()
+        // Stored with its licence and attribution (as the licence asks).
+        val credits = File(work, "${task.id}_credits.txt")
+        credits.writeText(listOfNotNull(
+            r.title, "", origin.attribution, "Licence: ${origin.licence.name}", origin.licence.url?.let { "Licence text: $it" },
+            "Source: ${origin.source.label}", "Page: ${origin.pageUrl}", origin.note, "",
+            "Saved with BipPlay on ${java.time.LocalDate.now()}.",
+        ).joinToString("\n"))
+        runCatching { saveToDownloads(credits, "$safeName - credits.txt", "text/plain") }
+        credits.delete()
+        work.listFiles()?.filter { it.name.startsWith("${task.id}_") }?.forEach { it.delete() }
+        DownloadManager.update(task.id) {
+            it.copy(state = DownloadState.DONE, progress = 1f, resultUri = uri.toString(), mime = mime, credit = origin.attribution)
+        }
+        notifyDone(task, name)
     }
 
     /**

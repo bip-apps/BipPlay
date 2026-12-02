@@ -1,6 +1,11 @@
 package app.bipplay.data
 
 import android.content.Context
+import app.bipplay.sources.FamilySignals
+import app.bipplay.sources.KidCandidate
+import app.bipplay.sources.KidLevel
+import app.bipplay.sources.KidVerdict
+import app.bipplay.sources.KidsScore
 import org.json.JSONObject
 import java.io.IOException
 import java.time.LocalDate
@@ -85,7 +90,8 @@ object KidsCatalog {
  * only the kid's channels, nothing age-restricted, bedtime and the daily limit.
  */
 object KidsGuard {
-    class NotForKids(message: String) : IOException(message)
+    /** [askParent]: the kid may ask a parent (held back for a weak reason), shown with "Ask a parent". */
+    class NotForKids(message: String, val askParent: Boolean = false) : IOException(message)
 
     private const val PREFS = "kids_time"
     private lateinit var appContext: Context
@@ -112,13 +118,33 @@ object KidsGuard {
         null -> "kid"; in 0..6 -> "little"; in 7..12 -> "kid"; else -> "older"
     }
 
+    fun kidLevel(p: FamilyProfile = Profiles.current.value): KidLevel = KidLevel.of(level(p))
+
+    /** What the family decided, for the safety score: the kid's channels (added by a parent, and
+     *  BipPlay picks), the picks a parent removed, the kid's favourite topics. */
+    fun family(p: FamilyProfile = Profiles.current.value): FamilySignals = FamilySignals(
+        approved = KidsCatalog.channels(p).map { it.url to it.name },
+        blocked = p.blockedPicks.toSet(),
+        topics = p.topics.flatMap { listOf(it, KidsCatalog.topicLabel(it), KidsCatalog.topicLabel(it, french = true)) }.distinct(),
+    )
+
     /**
-     * Away from home (owner, 2026-11-25): videos from other channels too, when they look made for
-     * kids and have no risky word (the phone can't check meaning and pictures like the server, so
-     * it is stricter). The youngest ("little") keep their own channels only.
+     * Away from home: the hybrid kids score ([KidsScore], owner 2026-12-02: "safe for kids but not
+     * forbidding everything") on a YouTube video. Its channel counts as unknown (trust 50) unless a
+     * parent added it or it is one of the kid's picks; the phone can't check meaning and pictures
+     * like the server, so a kid needs a sign it's made for kids, the youngest need a parent's yes,
+     * and older kids see everything without a clear risk.
      */
-    private fun okAway(title: String?, uploader: String?): Boolean =
-        level() != "little" && KidsWords.safeAway(title.orEmpty(), uploader.orEmpty())
+    fun youtubeVerdict(url: String, title: String?, uploader: String?, uploaderUrl: String?, ageLimit: Int = 0,
+                       isLive: Boolean = false, level: KidLevel = kidLevel()): KidVerdict =
+        KidsScore.assess(
+            KidCandidate(url = url, title = title.orEmpty(), channel = uploader.orEmpty(), channelUrl = uploaderUrl,
+                source = "youtube", trust = 50, ageLimit = ageLimit, isLive = isLive),
+            level, KidsWords.current, family(),
+        )
+
+    private fun okAway(v: VideoItem, level: KidLevel): VideoItem? =
+        youtubeVerdict(v.url, v.title, v.uploader, v.uploaderUrl, level = level).takeIf { it.shown }?.let { v.copy(note = it.note) }
 
     /** A kid's search while the server is away: refused for a clearly-not-for-kids word,
      *  else steered towards kids content in their language (like the server). */
@@ -134,20 +160,24 @@ object KidsGuard {
     fun channelAllowed(url: String): Boolean =
         !Profiles.isKid || mine().any { it.url.trimEnd('/') == url.trimEnd('/') }
 
-    fun videos(list: List<VideoItem>): List<VideoItem> {
+    fun videos(list: List<VideoItem>, query: String? = null): List<VideoItem> {
         if (!Profiles.isKid) return list
         val channels = mine()
-        return list.filter { onList(channels, it.uploader, it.uploaderUrl) || okAway(it.title, it.uploader) }
+        val level = query?.let { KidsScore.searchLevel(it, kidLevel(), KidsWords.current) } ?: kidLevel()
+        return list.mapNotNull { if (onList(channels, it.uploader, it.uploaderUrl)) it else okAway(it, level) }
     }
 
-    fun results(list: List<ResultItem>): List<ResultItem> {
+    /** A kid's results while the server is away (a doubtful [query] makes the level one step stricter). */
+    fun results(list: List<ResultItem>, query: String? = null): List<ResultItem> {
         if (!Profiles.isKid) return list
         val channels = mine()
-        return list.filter { r ->
+        val level = query?.let { KidsScore.searchLevel(it, kidLevel(), KidsWords.current) } ?: kidLevel()
+        return list.mapNotNull { r ->
             when (r) {
-                is ResultItem.Video -> onList(channels, r.item.uploader, r.item.uploaderUrl) || okAway(r.item.title, r.item.uploader)
-                is ResultItem.Channel -> onList(channels, r.item.name, r.item.url)
-                is ResultItem.Playlist -> onList(channels, r.item.uploader, null)
+                is ResultItem.Video -> if (onList(channels, r.item.uploader, r.item.uploaderUrl)) r
+                    else okAway(r.item, level)?.let { ResultItem.Video(it) }
+                is ResultItem.Channel -> r.takeIf { onList(channels, r.item.name, r.item.url) }
+                is ResultItem.Playlist -> r.takeIf { onList(channels, r.item.uploader, null) }
             }
         }
     }
@@ -159,7 +189,10 @@ object KidsGuard {
         // From the home server: it already checked this video for this kid (it may be a safe video
         // from a new channel). Without the server, only the kid's channels play.
         if (r.engine == Engine.SERVER) return r.copy(related = videos(r.related))
-        if (!allowed(r.uploader, r.uploaderUrl) && (r.isLive || !okAway(r.title, r.uploader))) {
+        // The legal sources are checked before they play (KidsSearch.checkPlay).
+        if (r.origin != null) return r
+        if (!allowed(r.uploader, r.uploaderUrl) &&
+            !youtubeVerdict(r.url, r.title, r.uploader, r.uploaderUrl, r.ageLimit, r.isLive).shown) {
             throw NotForKids("This channel isn't on your list. Ask a parent to add it.")
         }
         return r.copy(related = videos(r.related))

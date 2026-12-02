@@ -185,3 +185,32 @@ def test_two_qualities_phone_away_gets_the_small_copy(tmp_path):
     assert cache.listing()[0]["heights"] == [720, 1080]
     assert prefetch.format_spec(1080, 720).count("bv[") == 4                # two video picks
     assert prefetch.format_spec(720, 720) == prefetch.format_spec(720)      # no duplicate copy
+
+
+# --- the default (public build: off; family build: on) and the env override ---
+
+def test_unset_env_follows_this_builds_default():
+    # Family build: on; public build: off (the export flips PREFETCH_DEFAULT; tools/test_export_switches.py
+    # checks both). This test holds in either build.
+    assert isinstance(prefetch.PREFETCH_DEFAULT, bool)
+    assert prefetch.enabled_from_env({}) is prefetch.PREFETCH_DEFAULT
+    assert prefetch.enabled_from_env({"BIPPLAY_PREFETCH": ""}) is prefetch.PREFETCH_DEFAULT
+
+
+def test_explicit_env_wins_over_the_default(monkeypatch):
+    for default in (True, False):
+        monkeypatch.setattr(prefetch, "PREFETCH_DEFAULT", default)
+        assert prefetch.enabled_from_env({"BIPPLAY_PREFETCH": "true"}) is True
+        assert prefetch.enabled_from_env({"BIPPLAY_PREFETCH": "TRUE"}) is True
+        assert prefetch.enabled_from_env({"BIPPLAY_PREFETCH": "false"}) is False
+        assert prefetch.enabled_from_env({"BIPPLAY_PREFETCH": "False"}) is False
+        assert prefetch.enabled_from_env({}) is default
+        assert prefetch.enabled_from_env({"BIPPLAY_PREFETCH": "maybe"}) is default
+
+
+def test_unset_env_uses_the_default(monkeypatch):
+    monkeypatch.delenv("BIPPLAY_PREFETCH", raising=False)
+    monkeypatch.setattr(prefetch, "PREFETCH_DEFAULT", False)
+    assert prefetch.enabled_from_env() is False
+    monkeypatch.setenv("BIPPLAY_PREFETCH", "true")
+    assert prefetch.enabled_from_env() is True

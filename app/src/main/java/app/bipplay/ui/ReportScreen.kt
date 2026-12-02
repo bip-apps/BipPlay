@@ -176,15 +176,24 @@ private fun PersonCard(p: JSONObject, openVideo: (String) -> Unit, pin: String?,
             }
             val searches = p.optJSONArray("searches") ?: JSONArray()
             if (searches.length() > 0) {
-                Label("Searches · ⛔ refused  ✋ needed a parent")
+                Label("Searches · ⛔ refused  ✋ needed a parent  〰 near the line")
                 for (i in 0 until minOf(15, searches.length())) {
                     val s = searches.getJSONObject(i)
-                    val mark = when (s.optString("outcome")) { "refused" -> "⛔ "; "doubtful" -> "✋ "; else -> "" }
+                    val near = s.optJSONArray("near")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty()
+                    val mark = when (s.optString("outcome")) {
+                        "refused" -> "⛔ "; "doubtful" -> "✋ "
+                        else -> if (near.isNotEmpty()) "〰 " else ""
+                    }
                     val time = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(s.optLong("at") * 1000))
                     Row {
                         Text(mark + "“" + s.optString("q") + "”", Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
                             color = if (s.optString("outcome") == "refused") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
                         Text(time, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                    }
+                    // Results close to the line (held, shown with a note, or hidden for a weak reason): titles only.
+                    if (near.isNotEmpty()) {
+                        Text("   " + near.joinToString(" · "), maxLines = 2, overflow = TextOverflow.Ellipsis,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }

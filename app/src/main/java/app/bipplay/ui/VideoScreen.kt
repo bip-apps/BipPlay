@@ -279,6 +279,7 @@ fun VideoScreen(
                 MiniProgressLine(progress, Modifier.align(Alignment.BottomCenter))
             }
         }
+        if (vm.discretionFor != null) ViewerDiscretionDialog(onPlay = vm::playAnyway, onCancel = vm::declineDiscretion)
         when {
             vm.error != null && vm.askParent -> AskParentPanel(url) { vm.load() }
             vm.error != null -> ErrorMessage(vm.error!!) { vm.load() }
@@ -315,18 +316,20 @@ private fun VideoDetails(
                         info.uploadDate,
                         info.likes.takeIf { it >= 0 }?.let { "${formatCount(it)} likes" },
                         dislikes?.let { "${formatCount(it)} dislikes" },
-                        if (info.engine != Engine.NEWPIPE) "via ${info.engine.label}" else null,
+                        info.note, // e.g. "Playing via the backup engine", only when another engine stepped in
                     ).joinToString(" • "),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
+        // Not from YouTube: credits and licence of the item (docs/SOURCES.md).
+        info.origin?.let { origin -> item { SourceCreditBlock(origin) } }
         item {
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .clickable { info.uploaderUrl?.let(openChannel) }
+                    .clickable { if (info.origin == null) info.uploaderUrl?.let(openChannel) }
                     .padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -343,7 +346,8 @@ private fun VideoDetails(
                     }
                 }
                 val uploaderUrl = info.uploaderUrl
-                if (uploaderUrl != null) {
+                // Subscriptions are YouTube channels; a legal source's author has no YouTube feed.
+                if (uploaderUrl != null && info.origin == null) {
                     SubscribeButton(subscribed) {
                         SubscriptionStore.toggle(
                             Subscription(uploaderUrl, info.uploader, info.uploaderAvatar),
@@ -516,6 +520,34 @@ private fun DownloadDialog(info: Resolved, onDismiss: () -> Unit) {
             androidx.core.content.ContextCompat.checkSelfPermission(context, permission) !=
             android.content.pm.PackageManager.PERMISSION_GRANTED
         ) storage.launch(permission)
+    }
+    val origin = info.origin
+    if (origin != null) {
+        // A legal source: its own files, only when it allows downloads, kept with its credits.
+        val options = remember(info) { sourceDownloadOptions(info) }
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            title = { Text("Download") },
+            text = {
+                Column {
+                    if (options.isEmpty()) {
+                        Text(origin.note ?: "${origin.source.label} doesn't allow downloads of this item.",
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                    options.forEach { o ->
+                        TextButton(onClick = {
+                            DownloadManager.enqueue(context, info.url, info.title, o.kind, o.height)
+                            onDismiss()
+                        }) { Text(o.label) }
+                    }
+                    Text("Licence: ${origin.licence.name}. The credits are saved next to the file.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        )
+        return
     }
     AlertDialog(
         onDismissRequest = onDismiss,

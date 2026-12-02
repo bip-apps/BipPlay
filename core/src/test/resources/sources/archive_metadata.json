@@ -1,0 +1,190 @@
+{
+ "created": 1796212928,
+ "d1": "dn800304.us.archive.org",
+ "dir": "/0/items/basic_typing_1",
+ "files": [
+  {
+   "name": "__ia_thumb.jpg",
+   "source": "original",
+   "mtime": "1643055467",
+   "size": "7818",
+   "md5": "22c66f559e6a0c3368254c6e88b5f182",
+   "crc32": "85a7e43f",
+   "sha1": "f175a8c5a0b6eaa43f3f0f0fff14fdd09e9db97a",
+   "format": "Item Tile",
+   "rotation": "0"
+  },
+  {
+   "name": "basic_typing_1.asr.js",
+   "source": "original",
+   "format": "Unknown",
+   "mtime": "1472353198",
+   "size": "105936",
+   "md5": "0cc131b222ea1e09247675b8218eff58",
+   "crc32": "898aee93",
+   "sha1": "4ea97a4cbd30d18513c6c31e4e1c60728fb58fb6"
+  },
+  {
+   "name": "basic_typing_1.asr.srt",
+   "source": "original",
+   "format": "SubRip",
+   "mtime": "1472353197",
+   "size": "12515",
+   "md5": "87f6a0d6a0b3d2d4d609708bff3981ed",
+   "crc32": "9da408d1",
+   "sha1": "eaf303934d7a6765bd10647eefbc707132d65b82"
+  },
+  {
+   "name": "basic_typing_1.gif",
+   "source": "derivative",
+   "format": "Animated GIF",
+   "original": "basic_typing_1.mpeg",
+   "md5": "66f7a61ef06d28cdc9bc4a7934b21fb1",
+   "mtime": "1227438591",
+   "size": "203435",
+   "crc32": "5736de46",
+   "sha1": "836bee52c5c6c7ad180e50037c5e751a53594bf8"
+  },
+  {
+   "name": "basic_typing_1.mp3",
+   "source": "derivative",
+   "bitrate": "64",
+   "length": "16:02",
+   "format": "MP3",
+   "original": "basic_typing_1.mpeg",
+   "mtime": "1472140751",
+   "size": "7703040",
+   "md5": "0e99453c954e345115eb6349de0eab18",
+   "crc32": "1a7e0912",
+   "sha1": "385a1ce8f120ab3b17d4161e390a3631adc83541",
+   "height": "0",
+   "width": "0"
+  },
+  {
+   "name": "basic_typing_1.mp4",
+   "source": "derivative",
+   "format": "h.264",
+   "original": "basic_typing_1.mpeg",
+   "mtime": "1472144545",
+   "size": "100269361",
+   "md5": "3890f2919850cf2d2603eba91ef91ed3",
+   "crc32": "725bd08b",
+   "sha1": "c63d9bd8ed9bb9223bb0adb6696cd29ba7c677ae",
+   "length": "962.71",
+   "height": "480",
+   "width": "640"
+  },
+  {
+   "name": "basic_typing_1.mpeg",
+   "source": "original",
+   "format": "MPEG2",
+   "md5": "5baeb31a7145772e007e089f5443cf96",
+   "mtime": "1065020165",
+   "size": "479588356",
+   "crc32": "447f42da",
+   "sha1": "0279ebf1c158eda5d9a8e9b989318e4576cd1cd3",
+   "length": "962.62",
+   "height": "480",
+   "width": "640"
+  },
+  {
+   "name": "basic_typing_1.ogv",
+   "source": "derivative",
+   "format": "Ogg Video",
+   "original": "basic_typing_1.mpeg",
+   "md5": "1f0c49720ddd934980766764419f5e71",
+   "mtime": "1227442371",
+   "size": "73641667",
+   "crc32": "ad85d6be",
+   "sha1": "c0fc875b21ca35d4b04361cd65a136cb68ac5c9a",
+   "length": "962.67",
+   "height": "304",
+   "width": "400"
+  },
+  {
+   "name": "basic_typing_1.png",
+   "source": "derivative",
+   "format": "PNG",
+   "original": "basic_typing_1.mp3",
+   "mtime": "1472144671",
+   "size": "12046",
+   "md5": "05d6d4fbfa20db4a9a9bafe7e7a268d2",
+   "crc32": "220039bc",
+   "sha1": "1d61d86a9b5902064dc51ac58596604deac5b1ad"
+  },
+  {
+   "name": "basic_typing_1_512kb.mp4",
+   "source": "derivative",
+   "format": "512Kb MPEG4",
+   "original": "basic_typing_1.mpeg",
+   "md5": "67fa53e479dc9a50601fc941df16b4c2",
+   "mtime": "1227441582",
+   "size": "69977139",
+   "crc32": "24d6f419",
+   "sha1": "e81e22a6e92b0ff1d5e5e9dacefa5b101972d0fa",
+   "length": "962.66",
+   "height": "240",
+   "width": "320"
+  },
+  {
+   "name": "basic_typing_1_archive.torrent",
+   "source": "metadata",
+   "btih": "ecdba4042db8c7983752405795e33baf2afec0c9",
+   "mtime": "1691361223",
+   "size": "31510",
+   "md5": "209af7a04082fd60b6f60a4d6fcdeb43",
+   "crc32": "4e9673c5",
+   "sha1": "5c19501c9221b77ed454ad8d171b4ad22535ba0a",
+   "format": "Archive BitTorrent"
+  },
+  {
+   "name": "basic_typing_1_files.xml",
+   "source": "metadata",
+   "format": "Metadata",
+   "md5": "17f32ce8df78609d56a05d762f8ec792",
+   "summation": "md5"
+  },
+  {
+   "name": "basic_typing_1_meta.sqlite",
+   "source": "original",
+   "mtime": "1643055435",
+   "size": "20480",
+   "md5": "bea32c66bda44a93e4d02f5ab25812fe",
+   "crc32": "0eadcf1d",
+   "sha1": "63dfb7766e2b92eea2855ab1ba4234fd82443b61",
+   "format": "Metadata"
+  },
+  {
+   "name": "basic_typing_1_meta.xml",
+   "source": "metadata",
+   "format": "Metadata",
+   "mtime": "1691361191",
+   "size": "1257",
+   "md5": "25ccb7ea36e21fdb3015de6d66c01c09",
+   "crc32": "32c62042",
+   "sha1": "21d41e82607e056babb295e451a43fde2c4fd8ad"
+  },
+  {
+   "name": "basic_typing_1_reviews.xml",
+   "source": "metadata",
+   "format": "Metadata",
+   "mtime": "1288747101",
+   "size": "5821",
+   "md5": "e643142e71cbaf17588c0e88604a98ca",
+   "crc32": "8433ff1c",
+   "sha1": "ee811422e2744c6f94c660ce88f7c57ddd38fdd0"
+  }
+ ],
+ "metadata": {
+  "description": "Demonstrates correct posture for typing; proper fingering of the keys; use of the shift key, back spacer, tabulator, carriage return lever, etc.; and differences between manual and electric typewriters.",
+  "mediatype": "movies",
+  "collection": "prelinger",
+  "title": "Basic Typing, Part I: Methods  (Part I)",
+  "subject": "need meta",
+  "runtime": "0:16:02",
+  "date": "1944",
+  "identifier": "basic_typing_1",
+  "licenseurl": "http://creativecommons.org/licenses/publicdomain/"
+ },
+ "server": "dn800304.us.archive.org"
+}

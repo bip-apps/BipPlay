@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Group
+import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.Settings
@@ -51,6 +52,7 @@ fun LibraryScreen(
     openRemote: () -> Unit = {},
     openReport: () -> Unit = {},
     openShared: () -> Unit = {},
+    openPodcasts: () -> Unit = {},
 ) {
     val history by HistoryStore.history.collectAsState()
     var confirmClear by remember { mutableStateOf(false) }
@@ -75,6 +77,7 @@ fun LibraryScreen(
             HorizontalDivider()
             LinkRow(Icons.Default.Download, "Downloads", openDownloads)
             LinkRow(Icons.Default.ThumbUp, "Liked videos", openLiked)
+            LinkRow(Icons.Default.Headphones, "Podcasts", openPodcasts)
             LinkRow(Icons.AutoMirrored.Filled.PlaylistPlay, "My playlists", openMyPlaylists)
             LinkRow(Icons.Default.Favorite, "My interests", openInterests)
             if (app.bipplay.data.Settings.serverConfigured)

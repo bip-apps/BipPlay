@@ -1,0 +1,911 @@
+{
+ "total": 6,
+ "data": [
+  {
+   "id": 635,
+   "uuid": "487b109f-279e-4fe5-9aa7-63d9f406f182",
+   "shortUUID": "9X7z1aqBWqDMBezf2LmDdo",
+   "url": "https://tilvids.com/videos/watch/487b109f-279e-4fe5-9aa7-63d9f406f182",
+   "name": "The Science of Warp Drives",
+   "category": {
+    "id": 13,
+    "label": "Education"
+   },
+   "licence": {
+    "id": 5,
+    "label": "Attribution - Non Commercial - Share Alike"
+   },
+   "language": {
+    "id": "en",
+    "label": "English"
+   },
+   "privacy": {
+    "id": 1,
+    "label": "Public"
+   },
+   "nsfw": false,
+   "nsfwFlags": 0,
+   "nsfwSummary": null,
+   "truncatedDescription": "\r\nWarp drives, negative mass, exotic matter - these all sound like the stuff of science fiction. But MIT explains how our stranger-than-fiction universe could be explained by actual physics!\r\n----------\r\nAlcubierre Warp Drive visualization courtes...",
+   "description": "\r\nWarp drives, negative mass, exotic matter - these all sound like the stuff of science fiction. But MIT explains how our stranger-than-fiction universe could be explained by actual physics!\r\n--------",
+   "isLocal": true,
+   "duration": 332,
+   "aspectRatio": null,
+   "views": 47,
+   "viewers": 0,
+   "downloads": 12,
+   "likes": 1,
+   "dislikes": 0,
+   "thumbnailPath": "/lazy-static/thumbnails/45a5b1c8-90df-4579-bcbb-98c75f6928b7.jpg",
+   "previewPath": "/lazy-static/thumbnails/567e70dc-8a7f-4eec-b254-af5608879102.jpg",
+   "thumbnails": [
+    {
+     "height": 157,
+     "width": 280,
+     "aspectRatio": "16:9",
+     "fileUrl": "https://tilvids.com/lazy-static/thumbnails/45a5b1c8-90df-4579-bcbb-98c75f6928b7.jpg"
+    },
+    {
+     "height": 480,
+     "width": 850,
+     "aspectRatio": "16:9",
+     "fileUrl": "https://tilvids.com/lazy-static/thumbnails/52d46300-4db1-4803-8d91-ee47eb7e4f97.jpg"
+    },
+    {
+     "height": 720,
+     "width": 1280,
+     "aspectRatio": "16:9",
+     "fileUrl": "https://tilvids.com/lazy-static/thumbnails/20dd862d-245a-492d-9348-afb7ee8e9fa4.jpg"
+    },
+    {
+     "height": 1400,
+     "width": 1400,
+     "aspectRatio": "1:1",
+     "fileUrl": "https://tilvids.com/lazy-static/thumbnails/f30a4163-f0ba-4e98-9a4d-0d6868607979.jpg"
+    },
+    {
+     "height": 1080,
+     "width": 1920,
+     "aspectRatio": "16:9",
+     "fileUrl": "https://tilvids.com/lazy-static/thumbnails/567e70dc-8a7f-4eec-b254-af5608879102.jpg"
+    }
+   ],
+   "embedPath": "/videos/embed/9X7z1aqBWqDMBezf2LmDdo",
+   "createdAt": "2020-07-22T06:28:32.039Z",
+   "updatedAt": "2026-11-10T18:30:33.615Z",
+   "publishedAt": "2020-07-22T06:43:19.875Z",
+   "originallyPublishedAt": "2016-05-16T00:00:00.000Z",
+   "isLive": false,
+   "account": {
+    "id": 345,
+    "displayName": "MIT+K12 Videos",
+    "name": "mitk12videos",
+    "url": "https://tilvids.com/accounts/mitk12videos",
+    "host": "tilvids.com",
+    "avatars": [
+     {
+      "width": 48,
+      "path": "/lazy-static/avatars/60fedfc7-827b-4342-8f55-2f60454f1493.jpg",
+      "fileUrl": "https://tilvids.com/lazy-static/avatars/60fedfc7-827b-4342-8f55-2f60454f1493.jpg",
+      "createdAt": "2026-06-20T15:20:13.408Z",
+      "updatedAt": "2026-06-20T15:20:13.408Z"
+     },
+     {
+      "width": 120,
+      "path": "/lazy-static/avatars/4a617038-e0f5-4c71-a0bd-ddf5d36011fc.jpg",
+      "fileUrl": "https://tilvids.com/lazy-static/avatars/4a617038-e0f5-4c71-a0bd-ddf5d36011fc.jpg",
+      "createdAt": "2026-06-20T15:20:13.402Z",
+      "updatedAt": "2026-06-20T15:20:13.402Z"
+     },
+     {
+      "width": 600,
+      "path": "/lazy-static/avatars/a1d56d76-37eb-4fc4-85d2-2cfb6ed7c115.jpg",
+      "fileUrl": "https://tilvids.com/lazy-static/avatars/a1d56d76-37eb-4fc4-85d2-2cfb6ed7c115.jpg",
+      "createdAt": "2026-06-20T15:20:13.397Z",
+      "updatedAt": "2026-06-20T15:20:13.397Z"
+     },
+     {
+      "width": 1500,
+      "path": "/lazy-static/avatars/6a1c7596-bae0-4bf6-8fa8-33111dd316d0.jpg",
+      "fileUrl": "https://tilvids.com/lazy-static/avatars/6a1c7596-bae0-4bf6-8fa8-33111dd316d0.jpg",
+      "createdAt": "2026-06-20T15:20:12.678Z",
+      "updatedAt": "2026-06-20T15:20:12.678Z"
+     }
+    ]
+   },
+   "channel": {
+    "id": 95,
+    "name": "mitk12videos_channel",
+    "displayName": "Main mitk12videos channel",
+    "url": "https://tilvids.com/video-channels/mitk12videos_channel",
+    "host": "tilvids.com",
+    "avatars": [
+     {
+      "width": 48,
+      "path": "/lazy-static/avatars/ebb638d7-f763-47cd-b9b8-e17f7ea978c3.jpg",
+      "fileUrl": "https://tilvids.com/lazy-static/avatars/ebb638d7-f763-47cd-b9b8-e17f7ea978c3.jpg",
+      "createdAt": "2026-05-25T04:45:21.224Z",
+      "updatedAt": "2026-05-25T04:45:21.224Z"
+     },
+     {
+      "width": 120,
+      "path": "/lazy-static/avatars/9363ec6e-9b59-4cc5-b846-3afeb942f845.jpg",
+      "fileUrl": "https://tilvids.com/lazy-static/avatars/9363ec6e-9b59-4cc5-b846-3afeb942f845.jpg",
+      "createdAt": "2026-05-25T04:45:21.220Z",
+      "updatedAt": "2026-05-25T04:45:21.220Z"
+     },
+     {
+      "width": 600,
+      "path": "/lazy-static/avatars/938508b9-8ff4-4a6f-ba92-a07e261819ab.jpg",
+      "fileUrl": "https://tilvids.com/lazy-static/avatars/938508b9-8ff4-4a6f-ba92-a07e261819ab.jpg",
+      "createdAt": "2026-05-25T04:45:21.217Z",
+      "updatedAt": "2026-05-25T04:45:21.217Z"
+     },
+     {
+      "width": 1500,
+      "path": "/lazy-static/avatars/418dfe56-a642-46ce-8b38-c778ffb9a521.jpg",
+      "fileUrl": "https://tilvids.com/lazy-static/avatars/418dfe56-a642-46ce-8b38-c778ffb9a521.jpg",
+      "createdAt": "2026-05-25T04:45:21.214Z",
+      "updatedAt": "2026-05-25T04:45:21.214Z"
+     }
+    ]
+   },
+   "comments": 0
+  },
+  {
+   "id": 778,
+   "uuid": "4c1b39aa-b67c-47e4-b303-569803e4816d",
+   "shortUUID": "ap5EaAZxKtBpSQuN2bh7MB",
+   "url": "https://tilvids.com/videos/watch/4c1b39aa-b67c-47e4-b303-569803e4816d",
+   "name": "CRISPR  Science: DNA, RNA, and Gene Editing",
+   "category": {
+    "id": 15,
+    "label": "Science & Technology"
+   },
+   "licence": {
+    "id": 1,
+    "label": "Attribution"
+   },
+   "language": {
+    "id": "en",
+    "label": "English"
+   },
+   "privacy": {
+    "id": 1,
+    "label": "Public"
+   },
+   "nsfw": false,
+   "nsfwFlags": 0,
+   "nsfwSummary": null,
+   "truncatedDescription": "This video provides a quick refresher on DNA before introducing gene-editing. In five minutes you get both a lesson on DNA and CRISPR, which is pronounced \"crisp-er\". If you already know the basics of DNA you can jump to the CRISPR section at 3:22...",
+   "description": "This video provides a quick refresher on DNA before introducing gene-editing. In five minutes you get both a lesson on DNA and CRISPR, which is pronounced \"crisp-er\". If you already know the basics of",
+   "isLocal": true,
+   "duration": 321,
+   "aspectRatio": null,
+   "views": 108,
+   "viewers": 0,
+   "downloads": 3,
+   "likes": 5,
+   "dislikes": 0,
+   "thumbnailPath": "/lazy-static/thumbnails/9fa16326-2999-4c34-80c7-836d45c011ae.jpg",
+   "previewPath": "/lazy-static/thumbnails/8924d942-4960-4dd8-8a48-56326375a3c1.jpg",
+   "thumbnails": [
+    {
+     "height": 157,
+     "width": 280,
+     "aspectRatio": "16:9",
+     "fileUrl": "https://tilvids.com/lazy-static/thumbnails/9fa16326-2999-4c34-80c7-836d45c011ae.jpg"
+    },
+    {
+     "height": 480,
+     "width": 850,
+     "aspectRatio": "16:9",
+     "fileUrl": "https://tilvids.com/lazy-static/thumbnails/f74561c0-dbc6-42e5-bb9b-d80a44e94f83.jpg"
+    },
+    {
+     "height": 720,
+     "width": 1280,
+     "aspectRatio": "16:9",
+     "fileUrl": "https://tilvids.com/lazy-static/thumbnails/5c7e277c-fad7-4457-91af-fe4a87345e61.jpg"
+    },
+    {
+     "height": 1400,
+     "width": 1400,
+     "aspectRatio": "1:1",
+     "fileUrl": "https://tilvids.com/lazy-static/thumbnails/93812294-a1a0-45c3-a7e1-a1319a5828ed.jpg"
+    },
+    {
+     "height": 1080,
+     "width": 1920,
+     "aspectRatio": "16:9",
+     "fileUrl": "https://tilvids.com/lazy-static/thumbnails/8924d942-4960-4dd8-8a48-56326375a3c1.jpg"
+    }
+   ],
+   "embedPath": "/videos/embed/ap5EaAZxKtBpSQuN2bh7MB",
+   "createdAt": "2020-08-30T06:49:29.416Z",
+   "updatedAt": "2026-11-23T01:30:09.753Z",
+   "publishedAt": "2020-08-30T06:59:22.856Z",
+   "originallyPublishedAt": "2019-04-09T00:00:00.000Z",
+   "isLive": false,
+   "account": {
+    "id": 426,
+    "displayName": "Ask a Biologist",
+    "name": "askabiologist",
+    "url": "https://tilvids.com/accounts/askabiologist",
+    "host": "tilvids.com",
+    "avatars": [
+     {
+      "width": 48,
+      "path": "/lazy-static/avatars/d7a03997-c195-446b-aed9-e7c6d10ffae6.jpg",
+      "fileUrl": "https://tilvids.com/lazy-static/avatars/d7a03997-c195-446b-aed9-e7c6d10ffae6.jpg",
+      "createdAt": "2026-05-27T18:54:16.249Z",
+      "updatedAt": "2026-05-27T18:54:16.249Z"
+     },
+     {
+      "width": 120,
+      "path": "/lazy-static/avatars/6e148e19-897d-4b0c-a6e5-429ee2925729.jpg",
+      "fileUrl": "https://tilvids.com/lazy-static/avatars/6e148e19-897d-4b0c-a6e5-429ee2925729.jpg",
+      "createdAt": "2026-05-27T18:54:16.242Z",
+      "updatedAt": "2026-05-27T18:54:16.242Z"
+     },
+     {
+      "width": 600,
+      "path": "/lazy-static/avatars/e67d0def-947f-49d0-bd06-7d821f7d95f2.jpg",
+      "fileUrl": "https://tilvids.com/lazy-static/avatars/e67d0def-947f-49d0-bd06-7d821f7d95f2.jpg",
+      "createdAt": "2026-05-27T18:54:16.235Z",
+      "updatedAt": "2026-05-27T18:54:16.235Z"
+     },
+     {
+      "width": 1500,
+      "path": "/lazy-static/avatars/ad8e5477-5ade-4fe8-80e7-c12257eeaed2.jpg",
+      "fileUrl": "https://tilvids.com/lazy-static/avatars/ad8e5477-5ade-4fe8-80e7-c12257eeaed2.jpg",
+      "createdAt": "2026-05-27T18:54:16.227Z",
+      "updatedAt": "2026-05-27T18:54:16.227Z"
+     }
+    ]
+   },
+   "channel": {
+    "id": 125,
+    "name": "askabiologist_channel",
+    "displayName": "Main askabiologist channel",
+    "url": "https://tilvids.com/video-channels/askabiologist_channel",
+    "host": "tilvids.com",
+    "avatars": [
+     {
+      "width": 48,
+      "path": "/lazy-static/avatars/da10504b-8ccc-4b35-b5ab-1d6257043c2b.jpg",
+      "fileUrl": "https://tilvids.com/lazy-static/avatars/da10504b-8ccc-4b35-b5ab-1d6257043c2b.jpg",
+      "createdAt": "2026-05-25T05:03:44.009Z",
+      "updatedAt": "2026-05-25T05:03:44.009Z"
+     },
+     {
+      "width": 120,
+      "path": "/lazy-static/avatars/9189f666-1541-4541-9b37-6645a780020a.jpg",
+      "fileUrl": "https://tilvids.com/lazy-static/avatars/9189f666-1541-4541-9b37-6645a780020a.jpg",
+      "createdAt": "2026-05-25T05:03:44.002Z",
+      "updatedAt": "2026-05-25T05:03:44.002Z"
+     },
+     {
+      "width": 600,
+      "path": "/lazy-static/avatars/d4ddb467-23c8-4c80-a66f-06bb030e16c4.jpg",
+      "fileUrl": "https://tilvids.com/lazy-static/avatars/d4ddb467-23c8-4c80-a66f-06bb030e16c4.jpg",
+      "createdAt": "2026-05-25T05:03:43.987Z",
+      "updatedAt": "2026-05-25T05:03:43.987Z"
+     },
+     {
+      "width": 1500,
+      "path": "/lazy-static/avatars/86f5cdc0-82ac-466a-8030-19ad0974b77c.jpg",
+      "fileUrl": "https://tilvids.com/lazy-static/avatars/86f5cdc0-82ac-466a-8030-19ad0974b77c.jpg",
+      "createdAt": "2026-05-25T05:03:43.972Z",
+      "updatedAt": "2026-05-25T05:03:43.972Z"
+     }
+    ]
+   },
+   "comments": 2
+  },
+  {
+   "id": 815,
+   "uuid": "08bceb92-bb06-4187-a122-a843e1d45670",
+   "shortUUID": "25zLbNoLtj5JvJ33EQ2bNU",
+   "url": "https://tilvids.com/videos/watch/08bceb92-bb06-4187-a122-a843e1d45670",
+   "name": "Where Music Meet Science Part 1: Pitch and Frequency",
+   "category": {
+    "id": 13,
+    "label": "Education"
+   },
+   "licence": {
+    "id": 1,
+    "label": "Attribution"
+   },
+   "language": {
+    "id": "en",
+    "label": "English"
+   },
+   "privacy": {
+    "id": 1,
+    "label": "Public"
+   },
+   "nsfw": false,
+   "nsfwFlags": 0,
+   "nsfwSummary": null,
+   "truncatedDescription": "Music teacher Scott Laird from the NC School of Science & Math discusses the intersection of music and science in this 3 part series of videos. This is part 1 which deals with pitch and frequency. \r\n\r\nPlease attribute this work as being created by...",
+   "description": "Music teacher Scott Laird from the NC School of Science & Math discusses the intersection of music and science in this 3 part series of videos. This is part 1 which deals with pitch and frequency. \r\n\r",
+   "isLocal": true,
+   "duration": 751,
+   "aspectRatio": null,
+   "views": 58,
+   "viewers": 0,
+   "downloads": 3,
+   "likes": 4,
+   "dislikes": 0,
+   "thumbnailPath": "/lazy-static/thumbnails/415fcc69-ffa9-4e72-92ce-4c7806de226c.jpg",
+   "previewPath": "/lazy-static/thumbnails/e65720f3-5257-4626-8fac-0eff8376d382.jpg",
+   "thumbnails": [
+    {
+     "height": 157,
+     "width": 280,
+     "aspectRatio": "16:9",
+     "fileUrl": "https://tilvids.com/lazy-static/thumbnails/415fcc69-ffa9-4e72-92ce-4c7806de226c.jpg"
+    },
+    {
+     "height": 480,
+     "width": 850,
+     "aspectRatio": "16:9",
+     "fileUrl": "https://tilvids.com/lazy-static/thumbnails/205339f8-6d58-4dd8-8fc1-6fc9229522e8.jpg"
+    },
+    {
+     "height": 720,
+     "width": 1280,
+     "aspectRatio": "16:9",
+     "fileUrl": "https://tilvids.com/lazy-static/thumbnails/a8129ea2-95d7-4c0f-9b51-1d4be6451511.jpg"
+    },
+    {
+     "height": 1400,
+     "width": 1400,
+     "aspectRatio": "1:1",
+     "fileUrl": "https://tilvids.com/lazy-static/thumbnails/78725f32-fb40-48f5-bfb9-b1d4ba2621d8.jpg"
+    },
+    {
+     "height": 1080,
+     "width": 1920,
+     "aspectRatio": "16:9",
+     "fileUrl": "https://tilvids.com/lazy-static/thumbnails/e65720f3-5257-4626-8fac-0eff8376d382.jpg"
+    }
+   ],
+   "embedPath": "/videos/embed/25zLbNoLtj5JvJ33EQ2bNU",
+   "createdAt": "2020-09-02T00:51:25.307Z",
+   "updatedAt": "2026-11-24T10:33:33.741Z",
+   "publishedAt": "2020-09-02T00:51:44.474Z",
+   "originallyPublishedAt": "2011-04-27T00:00:00.000Z",
+   "isLive": false,
+   "account": {
+    "id": 414,
+    "displayName": "Open Science Vids",
+    "name": "opensciencevids",
+    "url": "https://tilvids.com/accounts/opensciencevids",
+    "host": "tilvids.com",
+    "avatars": [
+     {
+      "width": 48,
+      "path": "/lazy-static/avatars/0fb82e48-435e-48da-bde1-d2755470eed5.png",
+      "fileUrl": "https://tilvids.com/lazy-static/avatars/0fb82e48-435e-48da-bde1-d2755470eed5.png",
+      "createdAt": "2026-05-25T04:09:37.641Z",
+      "updatedAt": "2026-05-25T04:09:37.641Z"
+     },
+     {
+      "width": 120,
+      "path": "/lazy-static/avatars/93e255a9-1a03-49e7-8930-49621e2e44b1.png",
+      "fileUrl": "https://tilvids.com/lazy-static/avatars/93e255a9-1a03-49e7-8930-49621e2e44b1.png",
+      "createdAt": "2026-05-25T04:09:37.617Z",
+      "updatedAt": "2026-05-25T04:09:37.617Z"
+     },
+     {
+      "width": 600,
+      "path": "/lazy-static/avatars/ce863928-91fe-4d8b-9605-9daf84034c6c.png",
+      "fileUrl": "https://tilvids.com/lazy-static/avatars/ce863928-91fe-4d8b-9605-9daf84034c6c.png",
+      "createdAt": "2026-05-25T04:09:37.589Z",
+      "updatedAt": "2026-05-25T04:09:37.589Z"
+     },
+     {
+      "width": 1500,
+      "path": "/lazy-static/avatars/35e9d362-b2d8-4ff6-8bc8-7c3478686e2c.png",
+      "fileUrl": "https://tilvids.com/lazy-static/avatars/35e9d362-b2d8-4ff6-8bc8-7c3478686e2c.png",
+      "createdAt": "2026-05-25T04:09:37.572Z",
+      "updatedAt": "2026-05-25T04:09:37.572Z"
+     }
+    ]
+   },
+   "channel": {
+    "id": 118,
+    "name": "opensciencevids_channel",
+    "displayName": "Main opensciencevids channel",
+    "url": "https://tilvids.com/video-channels/opensciencevids_channel",
+    "host": "tilvids.com",
+    "avatars": [
+     {
+      "width": 48,
+      "path": "/lazy-static/avatars/29b1a672-a16f-4e0d-b6f4-f505c14af2d0.png",
+      "fileUrl": "https://tilvids.com/lazy-static/avatars/29b1a672-a16f-4e0d-b6f4-f505c14af2d0.png",
+      "createdAt": "2026-05-25T05:47:25.366Z",
+      "updatedAt": "2026-05-25T05:47:25.366Z"
+     },
+     {
+      "width": 120,
+      "path": "/lazy-static/avatars/96ab3da8-a34b-43b9-ab9e-5ff98b8b547b.png",
+      "fileUrl": "https://tilvids.com/lazy-static/avatars/96ab3da8-a34b-43b9-ab9e-5ff98b8b547b.png",
+      "createdAt": "2026-05-25T05:47:25.363Z",
+      "updatedAt": "2026-05-25T05:47:25.363Z"
+     },
+     {
+      "width": 600,
+      "path": "/lazy-static/avatars/65143fbc-df95-4108-ba37-171455c159c2.png",
+      "fileUrl": "https://tilvids.com/lazy-static/avatars/65143fbc-df95-4108-ba37-171455c159c2.png",
+      "createdAt": "2026-05-25T05:47:25.359Z",
+      "updatedAt": "2026-05-25T05:47:25.359Z"
+     },
+     {
+      "width": 1500,
+      "path": "/lazy-static/avatars/a8b41daf-0dd8-49ec-a690-14ee58c3f4cd.png",
+      "fileUrl": "https://tilvids.com/lazy-static/avatars/a8b41daf-0dd8-49ec-a690-14ee58c3f4cd.png",
+      "createdAt": "2026-05-25T05:47:25.357Z",
+      "updatedAt": "2026-05-25T05:47:25.357Z"
+     }
+    ]
+   },
+   "comments": 1
+  },
+  {
+   "id": 635,
+   "uuid": "00000000-0000-4000-8000-000000000001",
+   "shortUUID": "nsfwflagged1",
+   "url": "https://tilvids.com/videos/watch/487b109f-279e-4fe5-9aa7-63d9f406f182",
+   "name": "Flagged clip",
+   "category": {
+    "id": 13,
+    "label": "Education"
+   },
+   "licence": {
+    "id": 5,
+    "label": "Attribution - Non Commercial - Share Alike"
+   },
+   "language": {
+    "id": "en",
+    "label": "English"
+   },
+   "privacy": {
+    "id": 1,
+    "label": "Public"
+   },
+   "nsfw": true,
+   "nsfwFlags": 0,
+   "nsfwSummary": null,
+   "truncatedDescription": "\r\nWarp drives, negative mass, exotic matter - these all sound like the stuff of science fiction. But MIT explains how our stranger-than-fiction universe could be explained by actual physics!\r\n----------\r\nAlcubierre Warp Drive visualization courtes...",
+   "description": "\r\nWarp drives, negative mass, exotic matter - these all sound like the stuff of science fiction. But MIT explains how our stranger-than-fiction universe could be explained by actual physics!\r\n--------",
+   "isLocal": true,
+   "duration": 332,
+   "aspectRatio": null,
+   "views": 47,
+   "viewers": 0,
+   "downloads": 12,
+   "likes": 1,
+   "dislikes": 0,
+   "thumbnailPath": "/lazy-static/thumbnails/45a5b1c8-90df-4579-bcbb-98c75f6928b7.jpg",
+   "previewPath": "/lazy-static/thumbnails/567e70dc-8a7f-4eec-b254-af5608879102.jpg",
+   "thumbnails": [
+    {
+     "height": 157,
+     "width": 280,
+     "aspectRatio": "16:9",
+     "fileUrl": "https://tilvids.com/lazy-static/thumbnails/45a5b1c8-90df-4579-bcbb-98c75f6928b7.jpg"
+    },
+    {
+     "height": 480,
+     "width": 850,
+     "aspectRatio": "16:9",
+     "fileUrl": "https://tilvids.com/lazy-static/thumbnails/52d46300-4db1-4803-8d91-ee47eb7e4f97.jpg"
+    },
+    {
+     "height": 720,
+     "width": 1280,
+     "aspectRatio": "16:9",
+     "fileUrl": "https://tilvids.com/lazy-static/thumbnails/20dd862d-245a-492d-9348-afb7ee8e9fa4.jpg"
+    },
+    {
+     "height": 1400,
+     "width": 1400,
+     "aspectRatio": "1:1",
+     "fileUrl": "https://tilvids.com/lazy-static/thumbnails/f30a4163-f0ba-4e98-9a4d-0d6868607979.jpg"
+    },
+    {
+     "height": 1080,
+     "width": 1920,
+     "aspectRatio": "16:9",
+     "fileUrl": "https://tilvids.com/lazy-static/thumbnails/567e70dc-8a7f-4eec-b254-af5608879102.jpg"
+    }
+   ],
+   "embedPath": "/videos/embed/9X7z1aqBWqDMBezf2LmDdo",
+   "createdAt": "2020-07-22T06:28:32.039Z",
+   "updatedAt": "2026-11-10T18:30:33.615Z",
+   "publishedAt": "2020-07-22T06:43:19.875Z",
+   "originallyPublishedAt": "2016-05-16T00:00:00.000Z",
+   "isLive": false,
+   "account": {
+    "id": 345,
+    "displayName": "MIT+K12 Videos",
+    "name": "mitk12videos",
+    "url": "https://tilvids.com/accounts/mitk12videos",
+    "host": "tilvids.com",
+    "avatars": [
+     {
+      "width": 48,
+      "path": "/lazy-static/avatars/60fedfc7-827b-4342-8f55-2f60454f1493.jpg",
+      "fileUrl": "https://tilvids.com/lazy-static/avatars/60fedfc7-827b-4342-8f55-2f60454f1493.jpg",
+      "createdAt": "2026-06-20T15:20:13.408Z",
+      "updatedAt": "2026-06-20T15:20:13.408Z"
+     },
+     {
+      "width": 120,
+      "path": "/lazy-static/avatars/4a617038-e0f5-4c71-a0bd-ddf5d36011fc.jpg",
+      "fileUrl": "https://tilvids.com/lazy-static/avatars/4a617038-e0f5-4c71-a0bd-ddf5d36011fc.jpg",
+      "createdAt": "2026-06-20T15:20:13.402Z",
+      "updatedAt": "2026-06-20T15:20:13.402Z"
+     },
+     {
+      "width": 600,
+      "path": "/lazy-static/avatars/a1d56d76-37eb-4fc4-85d2-2cfb6ed7c115.jpg",
+      "fileUrl": "https://tilvids.com/lazy-static/avatars/a1d56d76-37eb-4fc4-85d2-2cfb6ed7c115.jpg",
+      "createdAt": "2026-06-20T15:20:13.397Z",
+      "updatedAt": "2026-06-20T15:20:13.397Z"
+     },
+     {
+      "width": 1500,
+      "path": "/lazy-static/avatars/6a1c7596-bae0-4bf6-8fa8-33111dd316d0.jpg",
+      "fileUrl": "https://tilvids.com/lazy-static/avatars/6a1c7596-bae0-4bf6-8fa8-33111dd316d0.jpg",
+      "createdAt": "2026-06-20T15:20:12.678Z",
+      "updatedAt": "2026-06-20T15:20:12.678Z"
+     }
+    ]
+   },
+   "channel": {
+    "id": 95,
+    "name": "mitk12videos_channel",
+    "displayName": "Main mitk12videos channel",
+    "url": "https://tilvids.com/video-channels/mitk12videos_channel",
+    "host": "tilvids.com",
+    "avatars": [
+     {
+      "width": 48,
+      "path": "/lazy-static/avatars/ebb638d7-f763-47cd-b9b8-e17f7ea978c3.jpg",
+      "fileUrl": "https://tilvids.com/lazy-static/avatars/ebb638d7-f763-47cd-b9b8-e17f7ea978c3.jpg",
+      "createdAt": "2026-05-25T04:45:21.224Z",
+      "updatedAt": "2026-05-25T04:45:21.224Z"
+     },
+     {
+      "width": 120,
+      "path": "/lazy-static/avatars/9363ec6e-9b59-4cc5-b846-3afeb942f845.jpg",
+      "fileUrl": "https://tilvids.com/lazy-static/avatars/9363ec6e-9b59-4cc5-b846-3afeb942f845.jpg",
+      "createdAt": "2026-05-25T04:45:21.220Z",
+      "updatedAt": "2026-05-25T04:45:21.220Z"
+     },
+     {
+      "width": 600,
+      "path": "/lazy-static/avatars/938508b9-8ff4-4a6f-ba92-a07e261819ab.jpg",
+      "fileUrl": "https://tilvids.com/lazy-static/avatars/938508b9-8ff4-4a6f-ba92-a07e261819ab.jpg",
+      "createdAt": "2026-05-25T04:45:21.217Z",
+      "updatedAt": "2026-05-25T04:45:21.217Z"
+     },
+     {
+      "width": 1500,
+      "path": "/lazy-static/avatars/418dfe56-a642-46ce-8b38-c778ffb9a521.jpg",
+      "fileUrl": "https://tilvids.com/lazy-static/avatars/418dfe56-a642-46ce-8b38-c778ffb9a521.jpg",
+      "createdAt": "2026-05-25T04:45:21.214Z",
+      "updatedAt": "2026-05-25T04:45:21.214Z"
+     }
+    ]
+   },
+   "comments": 0
+  },
+  {
+   "id": 778,
+   "uuid": "00000000-0000-4000-8000-000000000002",
+   "shortUUID": "violentflag2",
+   "url": "https://tilvids.com/videos/watch/4c1b39aa-b67c-47e4-b303-569803e4816d",
+   "name": "Clip with a violence flag",
+   "category": {
+    "id": 15,
+    "label": "Science & Technology"
+   },
+   "licence": {
+    "id": 1,
+    "label": "Attribution"
+   },
+   "language": {
+    "id": "en",
+    "label": "English"
+   },
+   "privacy": {
+    "id": 1,
+    "label": "Public"
+   },
+   "nsfw": false,
+   "nsfwFlags": 1,
+   "nsfwSummary": null,
+   "truncatedDescription": "This video provides a quick refresher on DNA before introducing gene-editing. In five minutes you get both a lesson on DNA and CRISPR, which is pronounced \"crisp-er\". If you already know the basics of DNA you can jump to the CRISPR section at 3:22...",
+   "description": "This video provides a quick refresher on DNA before introducing gene-editing. In five minutes you get both a lesson on DNA and CRISPR, which is pronounced \"crisp-er\". If you already know the basics of",
+   "isLocal": true,
+   "duration": 321,
+   "aspectRatio": null,
+   "views": 108,
+   "viewers": 0,
+   "downloads": 3,
+   "likes": 5,
+   "dislikes": 0,
+   "thumbnailPath": "/lazy-static/thumbnails/9fa16326-2999-4c34-80c7-836d45c011ae.jpg",
+   "previewPath": "/lazy-static/thumbnails/8924d942-4960-4dd8-8a48-56326375a3c1.jpg",
+   "thumbnails": [
+    {
+     "height": 157,
+     "width": 280,
+     "aspectRatio": "16:9",
+     "fileUrl": "https://tilvids.com/lazy-static/thumbnails/9fa16326-2999-4c34-80c7-836d45c011ae.jpg"
+    },
+    {
+     "height": 480,
+     "width": 850,
+     "aspectRatio": "16:9",
+     "fileUrl": "https://tilvids.com/lazy-static/thumbnails/f74561c0-dbc6-42e5-bb9b-d80a44e94f83.jpg"
+    },
+    {
+     "height": 720,
+     "width": 1280,
+     "aspectRatio": "16:9",
+     "fileUrl": "https://tilvids.com/lazy-static/thumbnails/5c7e277c-fad7-4457-91af-fe4a87345e61.jpg"
+    },
+    {
+     "height": 1400,
+     "width": 1400,
+     "aspectRatio": "1:1",
+     "fileUrl": "https://tilvids.com/lazy-static/thumbnails/93812294-a1a0-45c3-a7e1-a1319a5828ed.jpg"
+    },
+    {
+     "height": 1080,
+     "width": 1920,
+     "aspectRatio": "16:9",
+     "fileUrl": "https://tilvids.com/lazy-static/thumbnails/8924d942-4960-4dd8-8a48-56326375a3c1.jpg"
+    }
+   ],
+   "embedPath": "/videos/embed/ap5EaAZxKtBpSQuN2bh7MB",
+   "createdAt": "2020-08-30T06:49:29.416Z",
+   "updatedAt": "2026-11-23T01:30:09.753Z",
+   "publishedAt": "2020-08-30T06:59:22.856Z",
+   "originallyPublishedAt": "2019-04-09T00:00:00.000Z",
+   "isLive": false,
+   "account": {
+    "id": 426,
+    "displayName": "Ask a Biologist",
+    "name": "askabiologist",
+    "url": "https://tilvids.com/accounts/askabiologist",
+    "host": "tilvids.com",
+    "avatars": [
+     {
+      "width": 48,
+      "path": "/lazy-static/avatars/d7a03997-c195-446b-aed9-e7c6d10ffae6.jpg",
+      "fileUrl": "https://tilvids.com/lazy-static/avatars/d7a03997-c195-446b-aed9-e7c6d10ffae6.jpg",
+      "createdAt": "2026-05-27T18:54:16.249Z",
+      "updatedAt": "2026-05-27T18:54:16.249Z"
+     },
+     {
+      "width": 120,
+      "path": "/lazy-static/avatars/6e148e19-897d-4b0c-a6e5-429ee2925729.jpg",
+      "fileUrl": "https://tilvids.com/lazy-static/avatars/6e148e19-897d-4b0c-a6e5-429ee2925729.jpg",
+      "createdAt": "2026-05-27T18:54:16.242Z",
+      "updatedAt": "2026-05-27T18:54:16.242Z"
+     },
+     {
+      "width": 600,
+      "path": "/lazy-static/avatars/e67d0def-947f-49d0-bd06-7d821f7d95f2.jpg",
+      "fileUrl": "https://tilvids.com/lazy-static/avatars/e67d0def-947f-49d0-bd06-7d821f7d95f2.jpg",
+      "createdAt": "2026-05-27T18:54:16.235Z",
+      "updatedAt": "2026-05-27T18:54:16.235Z"
+     },
+     {
+      "width": 1500,
+      "path": "/lazy-static/avatars/ad8e5477-5ade-4fe8-80e7-c12257eeaed2.jpg",
+      "fileUrl": "https://tilvids.com/lazy-static/avatars/ad8e5477-5ade-4fe8-80e7-c12257eeaed2.jpg",
+      "createdAt": "2026-05-27T18:54:16.227Z",
+      "updatedAt": "2026-05-27T18:54:16.227Z"
+     }
+    ]
+   },
+   "channel": {
+    "id": 125,
+    "name": "askabiologist_channel",
+    "displayName": "Main askabiologist channel",
+    "url": "https://tilvids.com/video-channels/askabiologist_channel",
+    "host": "tilvids.com",
+    "avatars": [
+     {
+      "width": 48,
+      "path": "/lazy-static/avatars/da10504b-8ccc-4b35-b5ab-1d6257043c2b.jpg",
+      "fileUrl": "https://tilvids.com/lazy-static/avatars/da10504b-8ccc-4b35-b5ab-1d6257043c2b.jpg",
+      "createdAt": "2026-05-25T05:03:44.009Z",
+      "updatedAt": "2026-05-25T05:03:44.009Z"
+     },
+     {
+      "width": 120,
+      "path": "/lazy-static/avatars/9189f666-1541-4541-9b37-6645a780020a.jpg",
+      "fileUrl": "https://tilvids.com/lazy-static/avatars/9189f666-1541-4541-9b37-6645a780020a.jpg",
+      "createdAt": "2026-05-25T05:03:44.002Z",
+      "updatedAt": "2026-05-25T05:03:44.002Z"
+     },
+     {
+      "width": 600,
+      "path": "/lazy-static/avatars/d4ddb467-23c8-4c80-a66f-06bb030e16c4.jpg",
+      "fileUrl": "https://tilvids.com/lazy-static/avatars/d4ddb467-23c8-4c80-a66f-06bb030e16c4.jpg",
+      "createdAt": "2026-05-25T05:03:43.987Z",
+      "updatedAt": "2026-05-25T05:03:43.987Z"
+     },
+     {
+      "width": 1500,
+      "path": "/lazy-static/avatars/86f5cdc0-82ac-466a-8030-19ad0974b77c.jpg",
+      "fileUrl": "https://tilvids.com/lazy-static/avatars/86f5cdc0-82ac-466a-8030-19ad0974b77c.jpg",
+      "createdAt": "2026-05-25T05:03:43.972Z",
+      "updatedAt": "2026-05-25T05:03:43.972Z"
+     }
+    ]
+   },
+   "comments": 2
+  },
+  {
+   "id": 815,
+   "uuid": "00000000-0000-4000-8000-000000000003",
+   "shortUUID": "remoteclip03",
+   "url": "https://tilvids.com/videos/watch/08bceb92-bb06-4187-a122-a843e1d45670",
+   "name": "Remote science clip",
+   "category": {
+    "id": 13,
+    "label": "Education"
+   },
+   "licence": {
+    "id": 1,
+    "label": "Attribution"
+   },
+   "language": {
+    "id": "en",
+    "label": "English"
+   },
+   "privacy": {
+    "id": 1,
+    "label": "Public"
+   },
+   "nsfw": false,
+   "nsfwFlags": 0,
+   "nsfwSummary": null,
+   "truncatedDescription": "Music teacher Scott Laird from the NC School of Science & Math discusses the intersection of music and science in this 3 part series of videos. This is part 1 which deals with pitch and frequency. \r\n\r\nPlease attribute this work as being created by...",
+   "description": "Music teacher Scott Laird from the NC School of Science & Math discusses the intersection of music and science in this 3 part series of videos. This is part 1 which deals with pitch and frequency. \r\n\r",
+   "isLocal": false,
+   "duration": 751,
+   "aspectRatio": null,
+   "views": 58,
+   "viewers": 0,
+   "downloads": 3,
+   "likes": 4,
+   "dislikes": 0,
+   "thumbnailPath": "/lazy-static/thumbnails/415fcc69-ffa9-4e72-92ce-4c7806de226c.jpg",
+   "previewPath": "/lazy-static/thumbnails/e65720f3-5257-4626-8fac-0eff8376d382.jpg",
+   "thumbnails": [
+    {
+     "height": 157,
+     "width": 280,
+     "aspectRatio": "16:9",
+     "fileUrl": "https://tilvids.com/lazy-static/thumbnails/415fcc69-ffa9-4e72-92ce-4c7806de226c.jpg"
+    },
+    {
+     "height": 480,
+     "width": 850,
+     "aspectRatio": "16:9",
+     "fileUrl": "https://tilvids.com/lazy-static/thumbnails/205339f8-6d58-4dd8-8fc1-6fc9229522e8.jpg"
+    },
+    {
+     "height": 720,
+     "width": 1280,
+     "aspectRatio": "16:9",
+     "fileUrl": "https://tilvids.com/lazy-static/thumbnails/a8129ea2-95d7-4c0f-9b51-1d4be6451511.jpg"
+    },
+    {
+     "height": 1400,
+     "width": 1400,
+     "aspectRatio": "1:1",
+     "fileUrl": "https://tilvids.com/lazy-static/thumbnails/78725f32-fb40-48f5-bfb9-b1d4ba2621d8.jpg"
+    },
+    {
+     "height": 1080,
+     "width": 1920,
+     "aspectRatio": "16:9",
+     "fileUrl": "https://tilvids.com/lazy-static/thumbnails/e65720f3-5257-4626-8fac-0eff8376d382.jpg"
+    }
+   ],
+   "embedPath": "/videos/embed/25zLbNoLtj5JvJ33EQ2bNU",
+   "createdAt": "2020-09-02T00:51:25.307Z",
+   "updatedAt": "2026-11-24T10:33:33.741Z",
+   "publishedAt": "2020-09-02T00:51:44.474Z",
+   "originallyPublishedAt": "2011-04-27T00:00:00.000Z",
+   "isLive": false,
+   "account": {
+    "id": 414,
+    "displayName": "Open Science Vids",
+    "name": "opensciencevids",
+    "url": "https://tilvids.com/accounts/opensciencevids",
+    "host": "tilvids.com",
+    "avatars": [
+     {
+      "width": 48,
+      "path": "/lazy-static/avatars/0fb82e48-435e-48da-bde1-d2755470eed5.png",
+      "fileUrl": "https://tilvids.com/lazy-static/avatars/0fb82e48-435e-48da-bde1-d2755470eed5.png",
+      "createdAt": "2026-05-25T04:09:37.641Z",
+      "updatedAt": "2026-05-25T04:09:37.641Z"
+     },
+     {
+      "width": 120,
+      "path": "/lazy-static/avatars/93e255a9-1a03-49e7-8930-49621e2e44b1.png",
+      "fileUrl": "https://tilvids.com/lazy-static/avatars/93e255a9-1a03-49e7-8930-49621e2e44b1.png",
+      "createdAt": "2026-05-25T04:09:37.617Z",
+      "updatedAt": "2026-05-25T04:09:37.617Z"
+     },
+     {
+      "width": 600,
+      "path": "/lazy-static/avatars/ce863928-91fe-4d8b-9605-9daf84034c6c.png",
+      "fileUrl": "https://tilvids.com/lazy-static/avatars/ce863928-91fe-4d8b-9605-9daf84034c6c.png",
+      "createdAt": "2026-05-25T04:09:37.589Z",
+      "updatedAt": "2026-05-25T04:09:37.589Z"
+     },
+     {
+      "width": 1500,
+      "path": "/lazy-static/avatars/35e9d362-b2d8-4ff6-8bc8-7c3478686e2c.png",
+      "fileUrl": "https://tilvids.com/lazy-static/avatars/35e9d362-b2d8-4ff6-8bc8-7c3478686e2c.png",
+      "createdAt": "2026-05-25T04:09:37.572Z",
+      "updatedAt": "2026-05-25T04:09:37.572Z"
+     }
+    ]
+   },
+   "channel": {
+    "id": 118,
+    "name": "opensciencevids_channel",
+    "displayName": "Main opensciencevids channel",
+    "url": "https://tilvids.com/video-channels/opensciencevids_channel",
+    "host": "tilvids.com",
+    "avatars": [
+     {
+      "width": 48,
+      "path": "/lazy-static/avatars/29b1a672-a16f-4e0d-b6f4-f505c14af2d0.png",
+      "fileUrl": "https://tilvids.com/lazy-static/avatars/29b1a672-a16f-4e0d-b6f4-f505c14af2d0.png",
+      "createdAt": "2026-05-25T05:47:25.366Z",
+      "updatedAt": "2026-05-25T05:47:25.366Z"
+     },
+     {
+      "width": 120,
+      "path": "/lazy-static/avatars/96ab3da8-a34b-43b9-ab9e-5ff98b8b547b.png",
+      "fileUrl": "https://tilvids.com/lazy-static/avatars/96ab3da8-a34b-43b9-ab9e-5ff98b8b547b.png",
+      "createdAt": "2026-05-25T05:47:25.363Z",
+      "updatedAt": "2026-05-25T05:47:25.363Z"
+     },
+     {
+      "width": 600,
+      "path": "/lazy-static/avatars/65143fbc-df95-4108-ba37-171455c159c2.png",
+      "fileUrl": "https://tilvids.com/lazy-static/avatars/65143fbc-df95-4108-ba37-171455c159c2.png",
+      "createdAt": "2026-05-25T05:47:25.359Z",
+      "updatedAt": "2026-05-25T05:47:25.359Z"
+     },
+     {
+      "width": 1500,
+      "path": "/lazy-static/avatars/a8b41daf-0dd8-49ec-a690-14ee58c3f4cd.png",
+      "fileUrl": "https://tilvids.com/lazy-static/avatars/a8b41daf-0dd8-49ec-a690-14ee58c3f4cd.png",
+      "createdAt": "2026-05-25T05:47:25.357Z",
+      "updatedAt": "2026-05-25T05:47:25.357Z"
+     }
+    ]
+   },
+   "comments": 1
+  }
+ ]
+}

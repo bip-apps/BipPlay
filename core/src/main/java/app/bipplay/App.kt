@@ -30,6 +30,7 @@ class App : Application() {
         EngineStats.init(this)
         app.bipplay.data.OfflineCopies.init(this)
         ClientProfiles.init(this)
+        app.bipplay.engine.EngineRules.init(this) // after EngineStats: the ways-in health
 
         // Tell NewPipeExtractor how to make HTTP requests and which language/country to use.
         val locale = Locale.getDefault()
@@ -43,6 +44,7 @@ class App : Application() {
         app.bipplay.data.KidsCatalog.init(this)
         app.bipplay.data.KidsGuard.init(this)
         app.bipplay.data.KidsWords.init(this)
+        app.bipplay.sources.Sources.init(this) // the legal sources besides YouTube (docs/SOURCES.md)
         SubscriptionStore.init(this)
         HistoryStore.init(this)
         InterestStore.init(this)

@@ -7,7 +7,8 @@ It works on its own on your phone and TV. Your own small home server adds the ex
 - **"For you"**: a feed prepared at home from what your family likes
 - **family profiles** and a **safer kids mode** (every video checked at home, "Ask a parent", time limits, bedtime)
 - **send a video from the phone to the TV**, and use the phone as a remote
-- **instant play**: what you'll likely watch next is downloaded at night
+- **instant play**: what you'll likely watch next is downloaded at night, if you turn it on
+  (`BIPPLAY_PREFETCH=true` in `.env`; off by default). (Keeps copies for your household only, where your country's law allows private copies.)
 - a **backup engine** when YouTube changes something
 
 Everything stays in your home. Nobody else (not even the BipPlay developers) can see or reach your server.

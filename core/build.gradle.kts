@@ -74,4 +74,6 @@ dependencies {
     testImplementation(platform("org.junit:junit-bom:5.14.4"))
     testImplementation("org.junit.jupiter:junit-jupiter")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+    // The real org.json for plain JVM tests (android.jar only has stubs): engine rules packs are JSON.
+    testImplementation("org.json:json:20240303")
 }

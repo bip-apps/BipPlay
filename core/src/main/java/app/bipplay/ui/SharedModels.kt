@@ -33,11 +33,15 @@ class VideoViewModel(private val url: String) : ViewModel() {
     /** Kids: the home server held this video back; "Ask a parent" is shown instead of the error. */
     var askParent by mutableStateOf(false)
 
+    /** Grown-ups: YouTube marks this video for viewer discretion; the dialog asks before anything plays. */
+    var discretionFor by mutableStateOf<String?>(null)
+
     init { load() }
 
     fun load() {
         error = null
         askParent = false
+        discretionFor = null
         viewModelScope.launch {
             runCatching { Resolver.resolve(url) }
                 .onSuccess { r ->
@@ -46,8 +50,24 @@ class VideoViewModel(private val url: String) : ViewModel() {
                         dislikes = withContext(Dispatchers.IO) { runCatching { Dislikes.count(url) }.getOrNull() }
                     }
                 }
-                .onFailure { error = it.friendly(); askParent = it.asksParent() }
+                .onFailure {
+                    error = it.friendly()
+                    askParent = it.asksParent()
+                    discretionFor = it.viewerDiscretionVideo()
+                }
         }
+    }
+
+    /** "Play" in the viewer-discretion dialog: confirm for this video only, then look it up again. */
+    fun playAnyway() {
+        discretionFor?.let { app.bipplay.engine.ViewerDiscretion.confirm(it) }
+        load()
+    }
+
+    /** "Cancel": nothing plays; the retry button asks again. */
+    fun declineDiscretion() {
+        discretionFor = null
+        error = "Not played: YouTube marks this video for viewer discretion."
     }
 }
 

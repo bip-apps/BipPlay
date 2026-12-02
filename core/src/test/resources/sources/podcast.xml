@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd">
+  <channel>
+    <title>Curious Science Hour</title>
+    <itunes:author>Example Science Network</itunes:author>
+    <itunes:image href="https://podcast.example.org/art.jpg"/>
+    <itunes:explicit>no</itunes:explicit>
+    <language>en</language>
+    <item>
+      <title>Why is the sky blue?</title>
+      <guid>ep-3</guid>
+      <pubDate>Mon, 30 Nov 2026 10:00:00 +0000</pubDate>
+      <itunes:duration>12:34</itunes:duration>
+      <description><![CDATA[<p>Light, air &amp; colours.</p>]]></description>
+      <enclosure url="https://media.example.org/ep3.mp3" length="1234567" type="audio/mpeg"/>
+    </item>
+    <item>
+      <title>Night shift stories</title>
+      <guid>ep-2</guid>
+      <pubDate>Mon, 23 Nov 2026 10:00:00 +0000</pubDate>
+      <itunes:duration>1800</itunes:duration>
+      <itunes:explicit>yes</itunes:explicit>
+      <enclosure url="http://media.example.org/ep2.mp3" length="2345678" type="audio/mpeg"/>
+    </item>
+    <item>
+      <title>Volcano lab (video)</title>
+      <guid>ep-1</guid>
+      <pubDate>Mon, 16 Nov 2026 10:00:00 +0000</pubDate>
+      <enclosure url="https://media.example.org/ep1.mp4" length="34567890" type="video/mp4"/>
+    </item>
+    <item>
+      <title>Show notes only</title>
+      <guid>ep-0</guid>
+    </item>
+  </channel>
+</rss>

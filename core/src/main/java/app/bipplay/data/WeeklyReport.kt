@@ -66,6 +66,7 @@ object WeeklyReport {
                 if (k.searches > 0) "${k.searches} searches" else null,
                 if (k.refused > 0) "⚠️ ${k.refused} refused" else null,
                 if (k.doubtful > 0) "${k.doubtful} needed you" else null,
+                if (k.nearLine > 0) "${k.nearLine} near the line" else null,
                 k.topChannel?.let { "mostly $it" },
             ).joinToString(" · ")
         }

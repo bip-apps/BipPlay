@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "checked": "2026-12-02",
+  "note": "Wikimedia Commons is not censored, so kids see a Commons video only when one of its categories contains an 'allow' word and none contains a 'deny' word (whole words, any case). A parent can approve other videos.",
+  "allow": ["animals", "animal", "birds", "mammals", "fish", "insects", "butterflies", "dinosaurs", "cats", "dogs", "horses", "volcanoes", "volcanic eruptions", "space", "spaceflight", "astronomy", "planets", "moon", "mars", "earth from space", "international space station", "nasa videos", "weather", "clouds", "rainbows", "oceans", "underwater", "coral reefs", "nature", "plants", "flowers", "trees", "waterfalls", "mountains", "trains", "locomotives", "aircraft", "ships", "boats", "science", "physics", "chemistry", "experiments", "mathematics", "animation", "animated", "open movies", "blender foundation", "lego", "robots", "rockets", "rocket launches", "time-lapse"],
+  "deny": ["nudity", "nude", "naked", "sex", "sexual", "erotic", "pornography", "genitalia", "violence", "violent", "war", "wars", "warfare", "weapons", "firearms", "guns", "military", "combat", "death", "dead", "corpses", "killing", "killings", "executions", "blood", "surgery", "medical", "injuries", "wounds", "drugs", "alcohol", "smoking", "horror", "hunting", "slaughter", "predation", "abuse", "terrorism", "riots", "protests", "accidents", "disasters", "crashes", "explosions"]
+}

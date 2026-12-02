@@ -1,0 +1,75 @@
+{
+  "version": 1,
+  "checked": "2026-12-02",
+  "note": "Blender Foundation open movies, a fixed list. Each licence was read on the film's own site (licenceSource) on the date above; each stream URL answered 200. A film whose licence or direct link could not be confirmed is left out (see docs/SOURCES.md). Streams: Wikimedia Commons' WebM (VP9) copies of the official releases, and blender.org's own files where they are plain video (not zip archives).",
+  "films": [
+    {
+      "id": "big-buck-bunny",
+      "title": "Big Buck Bunny",
+      "year": 2008,
+      "durationSec": 635,
+      "page": "https://peach.blender.org/",
+      "licence": {"name": "CC BY 3.0", "url": "https://creativecommons.org/licenses/by/3.0/"},
+      "licenceSource": "https://peach.blender.org/about/",
+      "attribution": "(c) copyright 2008, Blender Foundation | www.bigbuckbunny.org",
+      "minLevel": "little",
+      "description": "A giant rabbit and three rodent bullies: a short comedy from the Blender Foundation's Peach open movie project.",
+      "thumbnail": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c0/Big_Buck_Bunny_4K.webm/960px-Big_Buck_Bunny_4K.webm.jpg",
+      "streams": [
+        {"url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/c/c0/Big_Buck_Bunny_4K.webm/Big_Buck_Bunny_4K.webm.480p.vp9.webm", "mime": "video/webm", "codec": "vp9", "height": 480, "size": 96645673, "label": "480p WebM"},
+        {"url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/c/c0/Big_Buck_Bunny_4K.webm/Big_Buck_Bunny_4K.webm.1080p.vp9.webm", "mime": "video/webm", "codec": "vp9", "height": 1080, "size": 300466178, "label": "1080p WebM"}
+      ]
+    },
+    {
+      "id": "elephants-dream",
+      "title": "Elephants Dream",
+      "year": 2006,
+      "durationSec": 658,
+      "page": "https://orange.blender.org/",
+      "licence": {"name": "CC BY 2.5", "url": "https://creativecommons.org/licenses/by/2.5/"},
+      "licenceSource": "https://orange.blender.org/download/",
+      "attribution": "(c) copyright 2006, Blender Foundation / Netherlands Media Art Institute | www.elephantsdream.org",
+      "minLevel": "kid",
+      "description": "The world's first open movie: two characters in a strange, endless machine.",
+      "thumbnail": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a2/Elephants_Dream_%282006%29.webm/960px-Elephants_Dream_%282006%29.webm.jpg",
+      "streams": [
+        {"url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/a/a2/Elephants_Dream_%282006%29.webm/Elephants_Dream_%282006%29.webm.480p.vp9.webm", "mime": "video/webm", "codec": "vp9", "height": 480, "size": 58116846, "label": "480p WebM"},
+        {"url": "https://download.blender.org/ED/elephantsdream-720-h264-st-aac.mov", "mime": "video/quicktime", "codec": "avc1", "height": 720, "size": 152496338, "label": "720p MOV (blender.org)"}
+      ]
+    },
+    {
+      "id": "sintel",
+      "title": "Sintel",
+      "year": 2010,
+      "durationSec": 888,
+      "page": "https://durian.blender.org/",
+      "licence": {"name": "CC BY 3.0", "url": "https://creativecommons.org/licenses/by/3.0/"},
+      "licenceSource": "https://durian.blender.org/sharing/",
+      "attribution": "(c) copyright Blender Foundation | durian.blender.org",
+      "minLevel": "older",
+      "description": "A girl searches for the baby dragon she once rescued. Some fighting and a sad ending.",
+      "thumbnail": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f1/Sintel_movie_4K.webm/960px-Sintel_movie_4K.webm.jpg",
+      "streams": [
+        {"url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/f/f1/Sintel_movie_4K.webm/Sintel_movie_4K.webm.480p.vp9.webm", "mime": "video/webm", "codec": "vp9", "height": 480, "size": 70387310, "label": "480p WebM"},
+        {"url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/f/f1/Sintel_movie_4K.webm/Sintel_movie_4K.webm.1080p.vp9.webm", "mime": "video/webm", "codec": "vp9", "height": 1080, "label": "1080p WebM"}
+      ]
+    },
+    {
+      "id": "tears-of-steel",
+      "title": "Tears of Steel",
+      "year": 2012,
+      "durationSec": 734,
+      "page": "https://mango.blender.org/",
+      "licence": {"name": "CC BY 3.0 (soundtrack CC BY-ND 3.0)", "url": "https://creativecommons.org/licenses/by/3.0/"},
+      "licenceSource": "https://mango.blender.org/sharing/",
+      "attribution": "(CC) Blender Foundation | mango.blender.org",
+      "minLevel": "older",
+      "description": "Live action and visual effects: a group of scientists try to save the world from robots in a future Amsterdam.",
+      "thumbnail": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/cb/Tears_of_Steel_1080p.webm/960px-Tears_of_Steel_1080p.webm.jpg",
+      "streams": [
+        {"url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/c/cb/Tears_of_Steel_1080p.webm/Tears_of_Steel_1080p.webm.480p.vp9.webm", "mime": "video/webm", "codec": "vp9", "height": 480, "size": 91689597, "label": "480p WebM"},
+        {"url": "https://download.blender.org/demo/movies/ToS/tears_of_steel_720p.mov", "mime": "video/quicktime", "codec": "avc1", "height": 720, "size": 372178639, "label": "720p MOV (blender.org)"}
+      ]
+    }
+  ]
+}

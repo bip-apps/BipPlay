@@ -1,0 +1,291 @@
+{
+ "id": 635,
+ "uuid": "487b109f-279e-4fe5-9aa7-63d9f406f182",
+ "shortUUID": "9X7z1aqBWqDMBezf2LmDdo",
+ "url": "https://tilvids.com/videos/watch/487b109f-279e-4fe5-9aa7-63d9f406f182",
+ "name": "The Science of Warp Drives",
+ "category": {
+  "id": 13,
+  "label": "Education"
+ },
+ "licence": {
+  "id": 5,
+  "label": "Attribution - Non Commercial - Share Alike"
+ },
+ "language": {
+  "id": "en",
+  "label": "English"
+ },
+ "privacy": {
+  "id": 1,
+  "label": "Public"
+ },
+ "nsfw": false,
+ "nsfwFlags": 0,
+ "nsfwSummary": null,
+ "truncatedDescription": "\r\nWarp drives, negative mass, exotic matter - these all sound like the stuff of science fiction. But MIT explains how our stranger-than-fiction universe could be explained by actual physics!\r\n----------\r\nAlcubierre Warp Drive visualization courtes...",
+ "description": "\r\nWarp drives, negative mass, exotic matter - these all sound like the stuff of science fiction. But MIT explains how our stranger-than-fiction universe could be explained by actual physics!\r\n----------\r\nAlcubierre Warp Drive visualization courtesy of Sergiu Ikarus http://ikarus.artstation.com/ \r\nEa",
+ "isLocal": true,
+ "duration": 332,
+ "aspectRatio": null,
+ "views": 47,
+ "viewers": 0,
+ "downloads": 12,
+ "likes": 1,
+ "dislikes": 0,
+ "thumbnailPath": "/lazy-static/thumbnails/45a5b1c8-90df-4579-bcbb-98c75f6928b7.jpg",
+ "previewPath": "/lazy-static/thumbnails/567e70dc-8a7f-4eec-b254-af5608879102.jpg",
+ "thumbnails": [
+  {
+   "height": 157,
+   "width": 280,
+   "aspectRatio": "16:9",
+   "fileUrl": "https://tilvids.com/lazy-static/thumbnails/45a5b1c8-90df-4579-bcbb-98c75f6928b7.jpg"
+  },
+  {
+   "height": 480,
+   "width": 850,
+   "aspectRatio": "16:9",
+   "fileUrl": "https://tilvids.com/lazy-static/thumbnails/52d46300-4db1-4803-8d91-ee47eb7e4f97.jpg"
+  },
+  {
+   "height": 720,
+   "width": 1280,
+   "aspectRatio": "16:9",
+   "fileUrl": "https://tilvids.com/lazy-static/thumbnails/20dd862d-245a-492d-9348-afb7ee8e9fa4.jpg"
+  },
+  {
+   "height": 1400,
+   "width": 1400,
+   "aspectRatio": "1:1",
+   "fileUrl": "https://tilvids.com/lazy-static/thumbnails/f30a4163-f0ba-4e98-9a4d-0d6868607979.jpg"
+  },
+  {
+   "height": 1080,
+   "width": 1920,
+   "aspectRatio": "16:9",
+   "fileUrl": "https://tilvids.com/lazy-static/thumbnails/567e70dc-8a7f-4eec-b254-af5608879102.jpg"
+  }
+ ],
+ "embedPath": "/videos/embed/9X7z1aqBWqDMBezf2LmDdo",
+ "createdAt": "2020-07-22T06:28:32.039Z",
+ "updatedAt": "2026-11-10T18:30:33.615Z",
+ "publishedAt": "2020-07-22T06:43:19.875Z",
+ "originallyPublishedAt": "2016-05-16T00:00:00.000Z",
+ "isLive": false,
+ "account": {
+  "url": "https://tilvids.com/accounts/mitk12videos",
+  "name": "mitk12videos",
+  "host": "tilvids.com",
+  "avatars": [
+   {
+    "height": 48,
+    "width": 48,
+    "path": "/lazy-static/avatars/60fedfc7-827b-4342-8f55-2f60454f1493.jpg",
+    "fileUrl": "https://tilvids.com/lazy-static/avatars/60fedfc7-827b-4342-8f55-2f60454f1493.jpg",
+    "createdAt": "2026-06-20T15:20:13.408Z",
+    "updatedAt": "2026-06-20T15:20:13.408Z"
+   },
+   {
+    "height": 120,
+    "width": 120,
+    "path": "/lazy-static/avatars/4a617038-e0f5-4c71-a0bd-ddf5d36011fc.jpg",
+    "fileUrl": "https://tilvids.com/lazy-static/avatars/4a617038-e0f5-4c71-a0bd-ddf5d36011fc.jpg",
+    "createdAt": "2026-06-20T15:20:13.402Z",
+    "updatedAt": "2026-06-20T15:20:13.402Z"
+   },
+   {
+    "height": 600,
+    "width": 600,
+    "path": "/lazy-static/avatars/a1d56d76-37eb-4fc4-85d2-2cfb6ed7c115.jpg",
+    "fileUrl": "https://tilvids.com/lazy-static/avatars/a1d56d76-37eb-4fc4-85d2-2cfb6ed7c115.jpg",
+    "createdAt": "2026-06-20T15:20:13.397Z",
+    "updatedAt": "2026-06-20T15:20:13.397Z"
+   },
+   {
+    "height": 1500,
+    "width": 1500,
+    "path": "/lazy-static/avatars/6a1c7596-bae0-4bf6-8fa8-33111dd316d0.jpg",
+    "fileUrl": "https://tilvids.com/lazy-static/avatars/6a1c7596-bae0-4bf6-8fa8-33111dd316d0.jpg",
+    "createdAt": "2026-06-20T15:20:12.678Z",
+    "updatedAt": "2026-06-20T15:20:12.678Z"
+   }
+  ],
+  "id": 345,
+  "hostRedundancyAllowed": false,
+  "followingCount": 0,
+  "followersCount": 40,
+  "createdAt": "2020-07-22T06:23:23.247Z",
+  "displayName": "MIT+K12 Videos",
+  "description": "Homecooked STEM videos for K-12 students made by MIT students. Served up fresh from MIT's Office of Digital Learning. \nVisit http://k12videos.mit.edu/",
+  "updatedAt": "2020-07-22T06:36:37.102Z",
+  "userId": 61
+ },
+ "channel": {
+  "url": "https://tilvids.com/video-channels/mitk12videos_channel",
+  "name": "mitk12videos_channel",
+  "host": "tilvids.com",
+  "avatars": [
+   {
+    "height": 48,
+    "width": 48,
+    "path": "/lazy-static/avatars/ebb638d7-f763-47cd-b9b8-e17f7ea978c3.jpg",
+    "fileUrl": "https://tilvids.com/lazy-static/avatars/ebb638d7-f763-47cd-b9b8-e17f7ea978c3.jpg",
+    "createdAt": "2026-05-25T04:45:21.224Z",
+    "updatedAt": "2026-05-25T04:45:21.224Z"
+   },
+   {
+    "height": 120,
+    "width": 120,
+    "path": "/lazy-static/avatars/9363ec6e-9b59-4cc5-b846-3afeb942f845.jpg",
+    "fileUrl": "https://tilvids.com/lazy-static/avatars/9363ec6e-9b59-4cc5-b846-3afeb942f845.jpg",
+    "createdAt": "2026-05-25T04:45:21.220Z",
+    "updatedAt": "2026-05-25T04:45:21.220Z"
+   },
+   {
+    "height": 600,
+    "width": 600,
+    "path": "/lazy-static/avatars/938508b9-8ff4-4a6f-ba92-a07e261819ab.jpg",
+    "fileUrl": "https://tilvids.com/lazy-static/avatars/938508b9-8ff4-4a6f-ba92-a07e261819ab.jpg",
+    "createdAt": "2026-05-25T04:45:21.217Z",
+    "updatedAt": "2026-05-25T04:45:21.217Z"
+   },
+   {
+    "height": 1500,
+    "width": 1500,
+    "path": "/lazy-static/avatars/418dfe56-a642-46ce-8b38-c778ffb9a521.jpg",
+    "fileUrl": "https://tilvids.com/lazy-static/avatars/418dfe56-a642-46ce-8b38-c778ffb9a521.jpg",
+    "createdAt": "2026-05-25T04:45:21.214Z",
+    "updatedAt": "2026-05-25T04:45:21.214Z"
+   }
+  ],
+  "id": 95,
+  "hostRedundancyAllowed": false,
+  "followingCount": 0,
+  "followersCount": 35,
+  "createdAt": "2020-07-22T06:23:23.280Z",
+  "banners": [],
+  "displayName": "Main mitk12videos channel",
+  "description": "Homecooked STEM videos for K-12 students made by MIT students. Served up fresh from MIT's Office of Digital Learning. \nVisit http://k12videos.mit.edu/",
+  "support": null,
+  "isLocal": true,
+  "updatedAt": "2020-07-22T06:36:50.097Z",
+  "ownerAccount": {
+   "url": "https://tilvids.com/accounts/mitk12videos",
+   "name": "mitk12videos",
+   "host": "tilvids.com",
+   "avatars": [
+    {
+     "height": 48,
+     "width": 48,
+     "path": "/lazy-static/avatars/60fedfc7-827b-4342-8f55-2f60454f1493.jpg",
+     "fileUrl": "https://tilvids.com/lazy-static/avatars/60fedfc7-827b-4342-8f55-2f60454f1493.jpg",
+     "createdAt": "2026-06-20T15:20:13.408Z",
+     "updatedAt": "2026-06-20T15:20:13.408Z"
+    },
+    {
+     "height": 120,
+     "width": 120,
+     "path": "/lazy-static/avatars/4a617038-e0f5-4c71-a0bd-ddf5d36011fc.jpg",
+     "fileUrl": "https://tilvids.com/lazy-static/avatars/4a617038-e0f5-4c71-a0bd-ddf5d36011fc.jpg",
+     "createdAt": "2026-06-20T15:20:13.402Z",
+     "updatedAt": "2026-06-20T15:20:13.402Z"
+    },
+    {
+     "height": 600,
+     "width": 600,
+     "path": "/lazy-static/avatars/a1d56d76-37eb-4fc4-85d2-2cfb6ed7c115.jpg",
+     "fileUrl": "https://tilvids.com/lazy-static/avatars/a1d56d76-37eb-4fc4-85d2-2cfb6ed7c115.jpg",
+     "createdAt": "2026-06-20T15:20:13.397Z",
+     "updatedAt": "2026-06-20T15:20:13.397Z"
+    },
+    {
+     "height": 1500,
+     "width": 1500,
+     "path": "/lazy-static/avatars/6a1c7596-bae0-4bf6-8fa8-33111dd316d0.jpg",
+     "fileUrl": "https://tilvids.com/lazy-static/avatars/6a1c7596-bae0-4bf6-8fa8-33111dd316d0.jpg",
+     "createdAt": "2026-06-20T15:20:12.678Z",
+     "updatedAt": "2026-06-20T15:20:12.678Z"
+    }
+   ],
+   "id": 345,
+   "hostRedundancyAllowed": false,
+   "followingCount": 0,
+   "followersCount": 40,
+   "createdAt": "2020-07-22T06:23:23.247Z",
+   "displayName": "MIT+K12 Videos",
+   "description": "Homecooked STEM videos for K-12 students made by MIT students. Served up fresh from MIT's Office of Digital Learning. \nVisit http://k12videos.mit.edu/",
+   "updatedAt": "2020-07-22T06:36:37.102Z",
+   "userId": 61
+  }
+ },
+ "comments": 0,
+ "blacklisted": false,
+ "blacklistedReason": null,
+ "streamingPlaylists": [],
+ "files": [
+  {
+   "id": 2402,
+   "resolution": {
+    "id": 1080,
+    "label": "1080p"
+   },
+   "width": 1920,
+   "height": 1080,
+   "magnetUri": "magnet:?xs=https%3A%2F%2Ftilvids.com%2Flazy-static%2Ftorrents%2F487b109f-279e-4fe5-9aa7-63d9f406f182-1080.torrent&xt=urn:btih:49e0f70bdecaf889cfb335196e13195b4b1041e1&dn=The+Science+of+Warp+Drives&tr=https%3A%2F%2Ftilvids.com%2Ftracker%2Fannounce&tr=wss%3A%2F%2Ftilvids.com%3A443%2Ftracker%2Fsocket&ws=https%3A%2F%2Ftilvids.com%2Fstatic%2Fweb-videos%2F487b109f-279e-4fe5-9aa7-63d9f406f182-1080.mp4",
+   "size": 80301526,
+   "fps": 24,
+   "torrentUrl": "https://tilvids.com/lazy-static/torrents/487b109f-279e-4fe5-9aa7-63d9f406f182-1080.torrent",
+   "torrentDownloadUrl": "https://tilvids.com/download/torrents/487b109f-279e-4fe5-9aa7-63d9f406f182-1080.torrent",
+   "fileUrl": "https://tilvids.com/static/web-videos/487b109f-279e-4fe5-9aa7-63d9f406f182-1080.mp4",
+   "fileDownloadUrl": "https://tilvids.com/download/web-videos/487b109f-279e-4fe5-9aa7-63d9f406f182-1080.mp4",
+   "metadataUrl": "https://tilvids.com/api/v1/videos/487b109f-279e-4fe5-9aa7-63d9f406f182/metadata/2402",
+   "hasAudio": true,
+   "hasVideo": true,
+   "storage": 0
+  },
+  {
+   "id": 2408,
+   "resolution": {
+    "id": 480,
+    "label": "480p"
+   },
+   "width": 852,
+   "height": 480,
+   "magnetUri": "magnet:?xs=https%3A%2F%2Ftilvids.com%2Flazy-static%2Ftorrents%2F487b109f-279e-4fe5-9aa7-63d9f406f182-480.torrent&xt=urn:btih:f0d8c63bfab43b316992550c1016d97152f8892b&dn=The+Science+of+Warp+Drives&tr=https%3A%2F%2Ftilvids.com%2Ftracker%2Fannounce&tr=wss%3A%2F%2Ftilvids.com%3A443%2Ftracker%2Fsocket&ws=https%3A%2F%2Ftilvids.com%2Fstatic%2Fweb-videos%2F487b109f-279e-4fe5-9aa7-63d9f406f182-480.mp4",
+   "size": 24368245,
+   "fps": 24,
+   "torrentUrl": "https://tilvids.com/lazy-static/torrents/487b109f-279e-4fe5-9aa7-63d9f406f182-480.torrent",
+   "torrentDownloadUrl": "https://tilvids.com/download/torrents/487b109f-279e-4fe5-9aa7-63d9f406f182-480.torrent",
+   "fileUrl": "https://tilvids.com/static/web-videos/487b109f-279e-4fe5-9aa7-63d9f406f182-480.mp4",
+   "fileDownloadUrl": "https://tilvids.com/download/web-videos/487b109f-279e-4fe5-9aa7-63d9f406f182-480.mp4",
+   "metadataUrl": "https://tilvids.com/api/v1/videos/487b109f-279e-4fe5-9aa7-63d9f406f182/metadata/2408",
+   "hasAudio": true,
+   "hasVideo": true,
+   "storage": 0
+  }
+ ],
+ "support": null,
+ "tags": [
+  "engineering",
+  "K12",
+  "MIT",
+  "space",
+  "technology"
+ ],
+ "commentsPolicy": {
+  "id": 1,
+  "label": "Enabled"
+ },
+ "downloadEnabled": false,
+ "waitTranscoding": false,
+ "inputFileUpdatedAt": null,
+ "state": {
+  "id": 1,
+  "label": "Published"
+ },
+ "embedPrivacyPolicy": {
+  "id": 1,
+  "label": "All allowed"
+ }
+}

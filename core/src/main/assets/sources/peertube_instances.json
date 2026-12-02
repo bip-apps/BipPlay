@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "checked": "2026-12-02",
+  "note": "PeerTube instances BipPlay searches. Each was checked on instances.joinpeertube.org on the date above: isNSFW=false, defaultNSFWPolicy=do_not_list, health 100, a moderation team (admins / moderators), sign-ups closed or approved by hand. Requests always ask for nsfw=false and each answer's nsfw / nsfwFlags are checked again; kids see only the instance's own (local) videos, and only on instances with kids=true.",
+  "instances": [
+    {"host": "framatube.org", "name": "Framatube (Framasoft, the makers of PeerTube)", "trust": 80, "kids": true, "admins": 3, "moderators": 1, "signup": "closed", "checked": "2026-12-02"},
+    {"host": "tilvids.com", "name": "TILvids (educational)", "trust": 72, "kids": true, "admins": 1, "moderators": 4, "signup": "approval", "checked": "2026-12-02"},
+    {"host": "tube-sciences-technologies.apps.education.fr", "name": "Sciences & Technologies (French national education)", "trust": 85, "kids": true, "admins": 12, "moderators": 0, "signup": "closed (teachers)", "checked": "2026-12-02"},
+    {"host": "makertube.net", "name": "MakerTube (making and DIY)", "trust": 62, "kids": false, "admins": 2, "moderators": 3, "signup": "approval", "checked": "2026-12-02"},
+    {"host": "peertube.beeldengeluid.nl", "name": "Beeld & Geluid (Netherlands Institute for Sound & Vision)", "trust": 70, "kids": false, "admins": 2, "moderators": 1, "signup": "closed", "checked": "2026-12-02"}
+  ]
+}

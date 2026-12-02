@@ -66,6 +66,9 @@ Space is capped at
 Finished videos go first, then videos nobody is likely to watch, then the least recently used.
 A night stops early if YouTube asks for a bot check. Files live in the data volume under `prefetch/`.
 
+On or off: `BIPPLAY_PREFETCH=true` / `false` in `.env`; when it is not set, it is off (opt-in).
+Turning it on: Keeps copies for your household only, where your country's law allows private copies.
+
 ## Engine health autopilot
 
 Phones and TVs report how each engine did (NewPipe, BipPlay, home server): every stream lookup
@@ -101,6 +104,8 @@ algorithm.
 | `BIPPLAY_FEED_INTERVAL_MIN` | `90` | minutes between automatic feed rebuilds |
 | `BIPPLAY_RATE_LIMIT` | `60` | requests per minute for extract/search/list |
 | `BIPPLAY_AUTO_UPDATE` | `true` | daily yt-dlp upgrade + restart |
+| `BIPPLAY_RULES` | `true` | once a day, fetch the signed engine rules pack for the apps' own engine (`GET /rules`; data only, signature checked here and on each phone) |
+| `BIPPLAY_RULES_URL` | the public repository's `rules` branch | where that pack is fetched from (https only) |
 
 ### Kids: BipPlay picks
 

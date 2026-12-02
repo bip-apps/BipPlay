@@ -219,20 +219,23 @@ fun VideoRow(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (showUploader) {
+                // Not from YouTube: the source's name next to the author (e.g. "NASA · Internet Archive").
+                val sourceLabel = app.bipplay.sources.Sources.label(video.source)
+                if (showUploader || sourceLabel != null) {
                     Spacer(Modifier.height(5.dp))
                     Text(
-                        video.uploader,
+                        listOfNotNull(video.uploader.takeIf { showUploader && it.isNotBlank() && it != sourceLabel }, sourceLabel)
+                            .joinToString(" · "),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.secondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                if (reason != null) {
+                if (reason != null || video.note != null) {
                     Spacer(Modifier.height(3.dp))
                     Text(
-                        reason,
+                        listOfNotNull(reason, video.note).joinToString(" · "),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.primary,
                         maxLines = 1,

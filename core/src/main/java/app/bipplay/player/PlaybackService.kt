@@ -579,7 +579,8 @@ class PlaybackService : MediaSessionService() {
         if (attempt >= 3) return
         retries[item.mediaId] = attempt + 1
         Log.w(TAG, "Playback error (attempt ${attempt + 1}), recovering", error)
-        val failed = Resolver.cached(item.mediaId)?.engine
+        // The legal sources aren't engines: their files failing says nothing about an engine's health.
+        val failed = Resolver.cached(item.mediaId)?.takeIf { it.origin == null }?.engine
         if (attempt >= 1 && failed != null) {
             Resolver.reportPlaybackFailure(failed, error.errorCodeName)
             failedEngines.getOrPut(item.mediaId) { mutableSetOf() } += failed

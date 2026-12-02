@@ -8,6 +8,11 @@ home server of your own that syncs everything between your devices.
 > or Google**. "YouTube" is a trademark of Google LLC and is used here only to say which videos the
 > app can play.
 
+> **Free, open source, no warranty.** BipPlay is free forever: no ads, no tracking, no payments, no
+> account with us. It is provided "as is", without warranty; you run it, and your own server, at your
+> own risk and are responsible for how you use it.
+> [Legal notice](LEGAL.md) · [Privacy](PRIVACY.md) · [Security](SECURITY.md) · [License (GPL-3.0-or-later)](LICENSE)
+
 ## Features
 
 **Phone and TV apps**
@@ -29,7 +34,7 @@ home server of your own that syncs everything between your devices.
 - Family profiles, a parent PIN, and a **kids mode**: hand-picked kids channels by age, every other
   video judged at home on real risk, "Ask a parent", daily time limits and bedtime, a weekly family report
 - "Watch on…" (send a video from the phone to the TV), the phone as a remote, "Continue here?"
-- Instant play: what you'll likely watch next is downloaded overnight
+- Instant play: what you'll likely watch next is downloaded overnight (off by default; you turn it on)
 - Connect a new phone or TV with a QR code or an 8-letter code (no long passwords)
 
 ## Screenshots
@@ -82,6 +87,10 @@ the reasons the whole project is GPL.
 Third-party libraries, AI models and assets keep their own licenses, listed in
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Bip (the robot's 3D model and animations) is by the
 BipPlay author, under CC BY 4.0.
+
+What the project promises and doesn't (no warranty, trademarks, your responsibility, kids features,
+copyright concerns): [LEGAL.md](LEGAL.md). Security problems: [SECURITY.md](SECURITY.md) (please report
+them privately). Questions and bugs: [GitHub Issues](https://github.com/bip-apps/BipPlay/issues).
 
 ## History
 

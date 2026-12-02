@@ -177,6 +177,7 @@ fun Throwable.asksParent(): Boolean {
     var t: Throwable? = this
     while (t != null) {
         if (t is ServerClient.ServerException && t.askParent) return true
+        if (t is app.bipplay.data.KidsGuard.NotForKids && t.askParent) return true
         t = t.cause
     }
     return false

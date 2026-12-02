@@ -75,6 +75,14 @@ data class Resolved(
     /** 18 = age-restricted / not family-safe (refused for kids). */
     val ageLimit: Int = 0,
     val fetchedAt: Long = System.currentTimeMillis(),
+    /** Plain words for the user when it helps, e.g. "Playing via the backup engine" (engine router). */
+    val note: String? = null,
+    /**
+     * Not from YouTube: the source, author, licence and whether downloads are allowed (shown under
+     * the player). Such items are resolved by [app.bipplay.sources.Sources], never by the
+     * engines; their streams are plain HTTPS files ([AStream.engine] is only a placeholder there).
+     */
+    val origin: app.bipplay.sources.Credit? = null,
 ) {
     val hasPlayableStreams get() = streams.isNotEmpty() || !hlsUrl.isNullOrEmpty() || !dashUrl.isNullOrEmpty()
 }

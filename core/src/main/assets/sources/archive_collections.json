@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "checked": "2026-12-02",
+  "note": "Internet Archive rules. An item is shown only if its licenseurl is a Creative Commons licence or the Public Domain Mark, or it belongs to a collection below with watchWithoutLicence (its holder invites anyone to watch it on the Internet Archive). Downloads: only with a CC / public domain licence, unless the collection says otherwise. Everything else is hidden.",
+  "licensedTrust": 50,
+  "collections": [
+    {
+      "id": "prelinger",
+      "name": "Prelinger Archives",
+      "trust": 70,
+      "watchWithoutLicence": true,
+      "downloadWithoutLicence": false,
+      "kids": true,
+      "why": "Ephemeral (educational, industrial, advertising) films. The archive invites free viewing and download at the Internet Archive, but says not every film is public domain: an item without a Creative Commons / public domain licence plays, but is not offered for download.",
+      "source": "https://www.panix.com/~footage/prelarch.html"
+    },
+    {
+      "id": "classic_cartoons",
+      "name": "Classic Cartoons",
+      "trust": 70,
+      "watchWithoutLicence": false,
+      "downloadWithoutLicence": false,
+      "kids": true,
+      "why": "Old cartoons; only the ones marked public domain / CC pass (licence rule), and they get this collection's trust.",
+      "source": "https://archive.org/details/classic_cartoons"
+    },
+    {
+      "id": "feature_films",
+      "name": "Feature Films",
+      "trust": 55,
+      "watchWithoutLicence": false,
+      "downloadWithoutLicence": false,
+      "kids": false,
+      "why": "Only the films marked public domain / CC pass (licence rule). Not for kids unless a parent approves (old feature films on any subject).",
+      "source": "https://archive.org/details/feature_films"
+    }
+  ]
+}

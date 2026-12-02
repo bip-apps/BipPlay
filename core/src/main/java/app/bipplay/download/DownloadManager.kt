@@ -24,6 +24,8 @@ data class DownloadTask(
     val error: String? = null,
     val resultUri: String? = null,
     val mime: String? = null,
+    /** A legal source's attribution line (kept with the file, see docs/SOURCES.md). */
+    val credit: String? = null,
 )
 
 /** Keeps the list of downloads; [DownloadService] does the actual work. */
@@ -84,7 +86,7 @@ object DownloadManager {
                     .put("id", it.id).put("url", it.url).put("title", it.title)
                     .put("kind", it.kind.name).put("height", it.height ?: 0)
                     .put("state", it.state.name).put("error", it.error ?: "")
-                    .put("uri", it.resultUri ?: "").put("mime", it.mime ?: ""),
+                    .put("uri", it.resultUri ?: "").put("mime", it.mime ?: "").put("credit", it.credit ?: ""),
             )
         }
         prefs.edit().putString(KEY, arr.toString()).apply()
@@ -105,6 +107,7 @@ object DownloadManager {
                 error = o.optString("error").ifBlank { null },
                 resultUri = o.optString("uri").ifBlank { null },
                 mime = o.optString("mime").ifBlank { null },
+                credit = o.optString("credit").ifBlank { null },
             )
         }
     }.getOrDefault(emptyList())

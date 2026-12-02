@@ -4,9 +4,12 @@ import android.util.Xml
 import app.bipplay.data.AStream
 import app.bipplay.data.ChannelItem
 import app.bipplay.data.Engine
+import app.bipplay.data.EngineStats
 import app.bipplay.data.Http
+import app.bipplay.data.Profiles
 import app.bipplay.data.Resolved
 import app.bipplay.data.ResultItem
+import app.bipplay.data.Settings
 import app.bipplay.data.StreamKind
 import app.bipplay.data.VideoItem
 import okhttp3.MediaType.Companion.toMediaType
@@ -27,11 +30,21 @@ import java.util.concurrent.ConcurrentHashMap
  * the official apps use) and to YouTube's public RSS feeds. It shares no code with NewPipe,
  * so a NewPipe bug or a change that only breaks NewPipe's parsing doesn't affect it.
  *
- * Videos: imitates the visionOS app (direct links, no JavaScript or tokens needed); if that
- * fails, the Android VR app's HLS stream.
+ * Videos: the "ways in" listed by the engine rules ([EngineRules], signed data; built in: the visionOS
+ * app's plain direct links, then the Android VR app's HLS stream), in order ([WaysIn]). Legal boundary (docs/ENGINES.md): this engine never deciphers or
+ * descrambles anything. Links that would need YouTube's player JavaScript (signature / "n"
+ * parameter), a proof-of-origin token, or DRM are skipped; the router then asks NewPipe or yt-dlp.
+ * No account, no cookies; requests are spaced, limited and paused when YouTube asks ([Politeness]).
  */
 object BipPlayEngine {
-    class EngineException(message: String) : IOException(message)
+    open class EngineException(message: String) : IOException(message)
+
+    /** The channel or video doesn't exist (any more): nobody's fault, not counted against the engine. */
+    class NotFound(message: String) : EngineException(message)
+
+    private val polite = Politeness()
+    private val searchCache = TtlCache<String, List<ResultItem>>(ttlMs = 10 * 60_000L, maxEntries = 30)
+    private val feedCache = TtlCache<String, List<VideoItem>>(ttlMs = 5 * 60_000L, maxEntries = 300)
 
     private val JSON = "application/json".toMediaType()
     private val random = SecureRandom()
@@ -66,10 +79,11 @@ object BipPlayEngine {
         return JSONObject()
             .put("client", client)
             .put("request", JSONObject().put("internalExperimentFlags", JSONArray()).put("useSsl", true))
-            .put("user", JSONObject().put("lockedSafetyMode", false))
+            // Kids (only when the home server is away): YouTube's Restricted Mode on.
+            .put("user", JSONObject().put("lockedSafetyMode", Profiles.isKid))
     }
 
-    private fun post(url: String, p: ClientProfile, body: JSONObject): JSONObject {
+    private fun post(url: String, p: ClientProfile, body: JSONObject): JSONObject = polite.call {
         val req = Request.Builder()
             .url(url)
             .post(body.toString().toRequestBody(JSON))
@@ -80,9 +94,10 @@ object BipPlayEngine {
             .apply { if (p.clientName == "WEB") header("Origin", "https://www.youtube.com") }
             .build()
         Http.client.newCall(req).execute().use { resp ->
+            polite.onStatus(resp.code, resp.header("Retry-After"))
             val text = resp.body.string()
             if (!resp.isSuccessful) throw EngineException("YouTube API error ${resp.code}")
-            return JSONObject(text)
+            JSONObject(text)
         }
     }
 
@@ -110,48 +125,55 @@ object BipPlayEngine {
         return patterns.firstNotNullOfOrNull { it.find(url)?.groupValues?.get(1) }
     }
 
-    /** Resolves a video. Blocking; call off the main thread. */
-    fun resolve(url: String): Resolved {
-        ClientProfiles.refreshIfStale()
-        val id = videoId(url) ?: throw EngineException("Not a YouTube video link")
-        val errors = mutableListOf<String>()
-
-        // 1) visionOS: direct HTTPS links.
-        try {
-            val r = player(id, url, ClientProfiles.get("visionos"), hlsOnly = false)
-            if (r.hasPlayableStreams) return r
-            errors += "visionOS: no streams"
-        } catch (e: IOException) {
-            errors += "visionOS: ${e.message}"
-        }
-        // 2) Android VR: HLS manifest (works without extra tokens).
-        try {
-            val r = player(id, url, ClientProfiles.get("android_vr"), hlsOnly = true)
-            if (r.hasPlayableStreams) return r
-            errors += "Android VR: no HLS stream"
-        } catch (e: IOException) {
-            errors += "Android VR: ${e.message}"
-        }
-        throw EngineException(errors.joinToString("; "))
+    /** Engine rules changed (or were loaded): politeness within the app's safe bounds. */
+    fun applyRules(pack: RulePack) {
+        polite.tune(pack.politeness.minGapMs, pack.politeness.maxParallel)
     }
 
-    private fun player(id: String, requestedUrl: String, p: ClientProfile, hlsOnly: Boolean): Resolved {
+    /**
+     * Resolves a video: the engine rules' ways in, in order (built in: the visionOS app's direct links,
+     * then the Android VR app's HLS manifest), skipping ways that keep failing, at most
+     * [PackPoliteness.maxWaysPerVideo] per video. Blocking; call off the main thread.
+     */
+    fun resolve(url: String): Resolved {
+        ClientProfiles.refreshIfStale()
+        EngineRules.refreshInBackground()
+        val id = videoId(url) ?: throw EngineException("Not a YouTube video link")
+        val rules = EngineRules.current()
+        val book = EngineStats.waysFor(rules)
+        return WaysIn.tryInOrder(rules.ways, book, rules.politeness.maxWaysPerVideo) { way ->
+            val r = player(id, url, way)
+            if (!r.hasPlayableStreams) throw EngineException("no plain links")
+            r
+        }
+    }
+
+    private fun player(id: String, requestedUrl: String, way: WayIn): Resolved {
+        val p = ClientProfiles.fresh(way.profile)
         val cpn = nonce(16)
+        val kid = Profiles.isKid
+        // YouTube's "viewer discretion" confirmation: grown-ups only, and (by default) only after they
+        // chose Play for this video. Kids: never (such a video is refused instead).
+        val confirm = ViewerDiscretion.gate.sendsConfirmation(id, kid, Settings.askViewerDiscretion)
         val body = JSONObject()
             .put("context", context(p, visitorData(p)))
             .put("videoId", id)
             .put("cpn", cpn)
-            .put("contentCheckOk", true)
-            .put("racyCheckOk", true)
+            .apply { if (confirm) put("contentCheckOk", true).put("racyCheckOk", true) }
+        val key = way.apiKey?.let { "&key=$it" }.orEmpty()
         val json = post(
-            "https://youtubei.googleapis.com/youtubei/v1/player?prettyPrint=false&t=${nonce(12)}&id=$id",
+            "https://youtubei.googleapis.com/youtubei/v1/player?prettyPrint=false&t=${nonce(12)}&id=$id$key",
             p,
             body,
         )
 
         val status = json.optJSONObject("playabilityStatus")
-        if (status?.optString("status") != "OK") {
-            val reason = status?.optString("reason")?.ifBlank { null } ?: status?.optString("status") ?: "unknown"
+        val state = status?.optString("status")
+        if (state != "OK") {
+            val reason = status?.optString("reason")?.ifBlank { null } ?: state ?: "unknown"
+            if (state == "CONTENT_CHECK_REQUIRED") throw ViewerDiscretion.gate.onCheckRequired(id, kid, confirm, reason)
+            // Removed, or behind an age check (needs an account): the video, not the engine.
+            if (state in setOf("ERROR", "AGE_CHECK_REQUIRED")) throw NotFound(reason)
             throw EngineException(reason)
         }
         val details = json.optJSONObject("videoDetails") ?: JSONObject()
@@ -159,11 +181,11 @@ object BipPlayEngine {
         val data = json.optJSONObject("streamingData") ?: JSONObject()
         val headers = mapOf("User-Agent" to p.userAgent)
 
-        val streams = if (hlsOnly) emptyList() else buildList {
+        val streams = if (Accept.DIRECT !in way.accept) emptyList() else buildList {
             data.optJSONArray("adaptiveFormats")?.forEachObject { f -> parseFormat(f, adaptive = true, cpn, headers)?.let { add(it) } }
             data.optJSONArray("formats")?.forEachObject { f -> parseFormat(f, adaptive = false, cpn, headers)?.let { add(it) } }
         }
-        val hls = data.optString("hlsManifestUrl").ifBlank { null }
+        val hls = if (Accept.HLS in way.accept) data.optString("hlsManifestUrl").ifBlank { null } else null
         val channelId = details.optString("channelId").ifBlank { null }
         val thumbs = details.optJSONObject("thumbnail")?.optJSONArray("thumbnails")
 
@@ -199,7 +221,10 @@ object BipPlayEngine {
             val end = obj.optString("end").toLongOrNull() ?: return null
             return if (start >= 0 && end > start) start..end else null
         }
-        val url = f.optString("url").ifBlank { return null } // ciphered formats need JavaScript: skip
+        // Never descrambled here: a format without a plain link (signatureCipher, needs YouTube's
+        // player JavaScript) or with DRM is skipped. NewPipe / yt-dlp handle those videos.
+        if (f.has("drmFamilies") || f.has("drmTrackType")) return null
+        val url = f.optString("url").ifBlank { return null }
         val mime = f.optString("mimeType") // e.g. video/mp4; codecs="avc1.640028"
         val type = mime.substringBefore(";").trim()
         val codec = Regex("codecs=\"([^\"]+)\"").find(mime)?.groupValues?.get(1)?.substringBefore(",")?.trim() ?: ""
@@ -233,6 +258,8 @@ object BipPlayEngine {
 
     /** First page of search results (videos and channels). Blocking. */
     fun search(query: String): List<ResultItem> {
+        val cacheKey = "${Profiles.isKid}|$query"
+        searchCache.get(cacheKey)?.let { return it }
         val p = ClientProfiles.get("web")
         val json = post(
             "https://www.youtube.com/youtubei/v1/search?prettyPrint=false",
@@ -264,7 +291,7 @@ object BipPlayEngine {
                 is ResultItem.Channel -> it.item.url
                 is ResultItem.Playlist -> it.item.url
             }
-        }
+        }.also { if (it.isNotEmpty()) searchCache.put(cacheKey, it) }
     }
 
     private fun videoFromRenderer(r: JSONObject): VideoItem? {
@@ -291,14 +318,19 @@ object BipPlayEngine {
     fun channelFeed(channelUrl: String): List<VideoItem> {
         val channelId = Regex("/channel/(UC[A-Za-z0-9_-]{22})").find(channelUrl)?.groupValues?.get(1)
             ?: throw EngineException("RSS needs a /channel/ URL")
+        feedCache.get(channelId)?.let { return it }
         val req = Request.Builder()
             .url("https://www.youtube.com/feeds/videos.xml?channel_id=$channelId")
             .header("User-Agent", Http.DESKTOP_USER_AGENT)
             .build()
-        Http.client.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) throw EngineException("RSS error ${resp.code}")
-            return parseRss(resp.body.string(), channelUrl)
-        }
+        return polite.call {
+            Http.client.newCall(req).execute().use { resp ->
+                polite.onStatus(resp.code, resp.header("Retry-After"))
+                if (resp.code == 404) throw NotFound("Channel not found")
+                if (!resp.isSuccessful) throw EngineException("RSS error ${resp.code}")
+                parseRss(resp.body.string(), channelUrl)
+            }
+        }.also { feedCache.put(channelId, it) }
     }
 
     private val rssDate = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", Locale.US).apply {

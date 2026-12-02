@@ -261,19 +261,18 @@ fun SettingsScreen(openFamily: (() -> Unit)? = null, openTour: (() -> Unit)? = n
         }
 
         HorizontalDivider()
-        Section("Engines")
-        Text(
-            "BipPlay finds videos with up to three independent engines. It tries the healthiest " +
-                "first, and starts the next one if it's slow.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Engine.entries.forEach { engine -> EngineRow(engine) }
+        Section("Video engines")
+        VideoEnginesSection()
 
         HorizontalDivider()
         Section("Playback")
         Toggle("Resume where I left off", null, Settings.resumePlayback) { Settings.resumePlayback = it }
         Toggle("Hide Shorts", "In feed, search and channels", Settings.hideShorts) { Settings.hideShorts = it }
+        Toggle(
+            "Ask before videos marked for viewer discretion",
+            "Grown-ups choose Play or Cancel first. Kids never see these videos.",
+            Settings.askViewerDiscretion,
+        ) { Settings.askViewerDiscretion = it }
         // TV: grown-up profiles need the parent PIN (kids can't pick Dad's profile).
         val onTv = remember { context.getSystemService(android.app.UiModeManager::class.java)?.currentModeType ==
             android.content.res.Configuration.UI_MODE_TYPE_TELEVISION }
@@ -355,31 +354,6 @@ fun SettingsScreen(openFamily: (() -> Unit)? = null, openTour: (() -> Unit)? = n
 }
 
 @Composable
-private fun EngineRow(engine: Engine) {
-    val context = LocalContext.current
-    var checked by remember { mutableStateOf(Settings.engineEnabled(engine)) }
-    val subtitle = when {
-        engine == Engine.SERVER && !Settings.serverConfigured -> "Set up the home server above to use it"
-        else -> listOfNotNull(EngineStats.summary(engine), EngineStats.householdSummary(engine)).joinToString("\n")
-    }
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(engine.label)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Switch(checked = checked, onCheckedChange = { on ->
-            val othersOn = Engine.entries.any { it != engine && EngineStats.enabled(it) }
-            if (!on && !othersOn) {
-                Toast.makeText(context, "At least one engine must stay on", Toast.LENGTH_SHORT).show()
-            } else {
-                checked = on
-                Settings.setEngineEnabled(engine, on)
-            }
-        })
-    }
-}
-
-@Composable
 private fun Section(title: String) {
     Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
 }
@@ -450,6 +424,11 @@ private fun TakeItWithYouRow() {
         on,
     ) { on = it; Settings.takeItWithYou = it }
     if (on) {
+        Text(
+            app.bipplay.data.Defaults.AUTO_COPIES_NOTE,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         Row(
             Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,

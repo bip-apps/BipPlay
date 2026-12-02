@@ -8,8 +8,9 @@ import org.json.JSONObject
 
 /**
  * Identity of a YouTube app that the BipPlay engine imitates when talking to InnerTube
- * (YouTube's internal API). Built-in values work out of the box; when the home server is
- * set up, fresher values are pulled from yt-dlp (which tracks YouTube app versions) once a day.
+ * (YouTube's internal API). Built-in values work out of the box; engine rules packs
+ * ([RulePacks]) can list other ways in; when the home server is set up, fresher versions are
+ * pulled from yt-dlp (which tracks YouTube app versions) once a day.
  */
 data class ClientProfile(
     val key: String,
@@ -25,47 +26,51 @@ data class ClientProfile(
     val platform: String? = "MOBILE",
 )
 
+/** The app identities built into this app (plain Kotlin: also the default engine rules, [RulePacks.builtIn]). */
+object BuiltInClients {
+    val visionos = ClientProfile(
+        key = "visionos",
+        clientName = "VISIONOS",
+        clientVersion = "1.04",
+        clientId = "101",
+        userAgent = "com.google.visionos.youtube/1.04(RealityDevice17,1; U; CPU visionOS 26_6_0 like Mac OS X; US)",
+        deviceMake = "Apple",
+        deviceModel = "RealityDevice17,1",
+        osName = "visionOS",
+        osVersion = "26.6.0.23O770",
+    )
+    val androidVr = ClientProfile(
+        key = "android_vr",
+        clientName = "ANDROID_VR",
+        clientVersion = "1.65.10",
+        clientId = "28",
+        userAgent = "com.google.android.apps.youtube.vr.oculus/1.65.10 " +
+            "(Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
+        deviceMake = "Oculus",
+        deviceModel = "Quest 3",
+        osName = "Android",
+        osVersion = "12L",
+        androidSdkVersion = 32,
+    )
+
+    /** Search only (first page); never used for video links. */
+    val web = ClientProfile(
+        key = "web",
+        clientName = "WEB",
+        clientVersion = "2.20260708.00.00",
+        clientId = "1",
+        userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:153.0) Gecko/20100101 Firefox/153.0",
+        platform = "DESKTOP",
+    )
+    val all: Map<String, ClientProfile> = listOf(visionos, androidVr, web).associateBy { it.key }
+}
+
 object ClientProfiles {
     private const val TAG = "ClientProfiles"
     private const val PREFS = "engine"
     private const val KEY_JSON = "client_profiles"
     private const val KEY_TIME = "client_profiles_time"
     private const val REFRESH_MS = 24 * 60 * 60 * 1000L
-
-    private val builtIn = mapOf(
-        "visionos" to ClientProfile(
-            key = "visionos",
-            clientName = "VISIONOS",
-            clientVersion = "1.04",
-            clientId = "101",
-            userAgent = "com.google.visionos.youtube/1.04(RealityDevice17,1; U; CPU visionOS 26_6_0 like Mac OS X; US)",
-            deviceMake = "Apple",
-            deviceModel = "RealityDevice17,1",
-            osName = "visionOS",
-            osVersion = "26.6.0.23O770",
-        ),
-        "android_vr" to ClientProfile(
-            key = "android_vr",
-            clientName = "ANDROID_VR",
-            clientVersion = "1.65.10",
-            clientId = "28",
-            userAgent = "com.google.android.apps.youtube.vr.oculus/1.65.10 " +
-                "(Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
-            deviceMake = "Oculus",
-            deviceModel = "Quest 3",
-            osName = "Android",
-            osVersion = "12L",
-            androidSdkVersion = 32,
-        ),
-        "web" to ClientProfile(
-            key = "web",
-            clientName = "WEB",
-            clientVersion = "2.20260708.00.00",
-            clientId = "1",
-            userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:153.0) Gecko/20100101 Firefox/153.0",
-            platform = "DESKTOP",
-        ),
-    )
 
     @Volatile
     private var remote: Map<String, ClientProfile> = emptyMap()
@@ -77,11 +82,26 @@ object ClientProfiles {
         prefs.getString(KEY_JSON, null)?.let { remote = runCatching { parse(JSONObject(it)) }.getOrDefault(emptyMap()) }
     }
 
-    fun get(key: String): ClientProfile {
-        val base = builtIn.getValue(key)
-        val fresh = remote[key] ?: return base
-        // Keep built-in fields the server didn't send.
-        return fresh.copy(platform = base.platform)
+    /** A built-in identity ("web" for search), with the home server's fresher version if any. */
+    fun get(key: String): ClientProfile = fresh(BuiltInClients.all.getValue(key))
+
+    /**
+     * [profile] (built in, or from the engine rules) with the version / user agent / device fields yt-dlp
+     * reports today for the same way in, when the home server is set up. Same app (client name) only.
+     */
+    fun fresh(profile: ClientProfile): ClientProfile {
+        val f = remote[profile.key] ?: return profile
+        if (f.clientName != profile.clientName) return profile
+        return profile.copy(
+            clientVersion = f.clientVersion,
+            clientId = f.clientId.ifBlank { profile.clientId },
+            userAgent = f.userAgent.ifBlank { profile.userAgent },
+            deviceMake = f.deviceMake ?: profile.deviceMake,
+            deviceModel = f.deviceModel ?: profile.deviceModel,
+            osName = f.osName ?: profile.osName,
+            osVersion = f.osVersion ?: profile.osVersion,
+            androidSdkVersion = if (f.androidSdkVersion > 0) f.androidSdkVersion else profile.androidSdkVersion,
+        )
     }
 
     /** Pulls current client versions from the home server (at most daily). Blocking. */
@@ -104,19 +124,17 @@ object ClientProfiles {
     private fun parse(json: JSONObject): Map<String, ClientProfile> {
         val clients = json.optJSONObject("clients") ?: return emptyMap()
         val out = mutableMapOf<String, ClientProfile>()
-        builtIn.keys.forEach { key ->
+        clients.keys().forEach { key ->
             val c = clients.optJSONObject(key) ?: return@forEach
             val name = c.optString("clientName")
             val version = c.optString("clientVersion")
-            val ua = c.optString("userAgent")
             if (name.isBlank() || version.isBlank()) return@forEach
-            val base = builtIn.getValue(key)
             out[key] = ClientProfile(
                 key = key,
                 clientName = name,
                 clientVersion = version,
-                clientId = c.optString("clientId").ifBlank { base.clientId },
-                userAgent = ua.ifBlank { base.userAgent },
+                clientId = c.optString("clientId"),
+                userAgent = c.optString("userAgent"),
                 deviceMake = c.optString("deviceMake").ifBlank { null },
                 deviceModel = c.optString("deviceModel").ifBlank { null },
                 osName = c.optString("osName").ifBlank { null },

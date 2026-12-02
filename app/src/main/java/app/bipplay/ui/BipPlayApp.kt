@@ -215,6 +215,7 @@ fun BipPlayApp(pendingLink: MutableStateFlow<ExternalLink?>) {
                         openRemote = { nav.navigate("remote") { launchSingleTop = true } },
                         openReport = { nav.navigate("report") { launchSingleTop = true } },
                         openShared = { nav.navigate("shared") { launchSingleTop = true } },
+                        openPodcasts = { nav.navigate("podcasts") { launchSingleTop = true } },
                     )
                 }
                 composable("remote") { RemoteScreen(openVideo = nav::openVideo) }
@@ -235,6 +236,7 @@ fun BipPlayApp(pendingLink: MutableStateFlow<ExternalLink?>) {
                 composable("shared") { SharedWithYouScreen(openVideo = nav::openVideo) }
                 composable("outside") { SharedOutsideScreen() }
                 composable("downloads") { DownloadsScreen() }
+                composable("podcasts") { PodcastsScreen(openVideo = nav::openVideo) }
                 composable("settings") {
                     SettingsScreen(openFamily = { nav.navigate("family") }, openTour = { showTour = true },
                         openSharedOutside = { nav.navigate("outside") { launchSingleTop = true } })

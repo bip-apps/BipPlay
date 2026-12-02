@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "checked": "2026-12-02",
+  "note": "Suggested podcast feeds (optional; anyone can add another HTTPS feed). Each URL answered with a valid feed on the date above. Feeds with sponsor messages are never offered to kids. kids=true only for ad-free, non-explicit feeds; a parent can approve other feeds for a kid.",
+  "suggested": [
+    {"url": "https://www.nasa.gov/feeds/podcasts/curious-universe", "aliases": ["https://feeds.megaphone.fm/nationalaeronauticsandspaceadministration8162188566"], "name": "NASA's Curious Universe", "publisher": "NASA", "ads": false, "kids": false, "why": "NASA's own podcast for curious minds of all ages; a US government work without advertising; itunes:explicit = no. Grown-ups only for now (owner, 2026-12-02): its episode links pass through tracking redirects and inserted ads could not be ruled out; a parent can still approve it for a kid."},
+    {"url": "https://feeds.acast.com/public/shows/67587e77c705e441797aff96", "aliases": ["https://feeds.feedburner.com/TEDTalks_audio", "https://feeds.feedburner.com/tedtalks_video"], "name": "TED Talks Daily", "publisher": "TED", "ads": true, "kids": false, "why": "TED's official feed (audio: the old video feed now carries audio too). Sponsor messages: grown-ups only."},
+    {"url": "https://feeds.npr.org/500005/podcast.xml", "aliases": [], "name": "NPR News Now", "publisher": "NPR", "ads": true, "kids": false, "why": "NPR's official feed, for personal, non-commercial listening. Sponsor messages: grown-ups only."},
+    {"url": "https://feeds.npr.org/510289/podcast.xml", "aliases": [], "name": "Planet Money", "publisher": "NPR", "ads": true, "kids": false, "why": "NPR's official feed, for personal, non-commercial listening. Sponsor messages: grown-ups only."}
+  ]
+}

@@ -1,0 +1,65 @@
+{
+ "responseHeader": {
+  "status": 0
+ },
+ "response": {
+  "numFound": 5,
+  "start": 0,
+  "docs": [
+   {
+    "collection": [
+     "podcasts_miscellaneous",
+     "podcasts",
+     "fav-free_wheel"
+    ],
+    "creator": "Danny Antonelli",
+    "description": "FREE WHEEL on Freies Radio StHörfunk 97.5 FM in Schwäbisch Hall & 104.8 FM in Crailsheim. Robert Baer is an ex-CIA agent, a specialist on the Middle East, he speaks 8 languages and has written some ve",
+    "identifier": "FWStH20190117",
+    "licenseurl": "http://creativecommons.org/licenses/by-nc-nd/4.0/",
+    "mediatype": "audio",
+    "title": "FREE WHEEL StHörfunk 2019 01 17"
+   },
+   {
+    "collection": [
+     "opensource_audio",
+     "community",
+     "fav-ziptiesandhandguns"
+    ],
+    "creator": "Demetria Clark",
+    "description": "Are you a BAI doula and want some ideas on how to deal with posterior positioning, back labor? Here are some easy tips in this condensed 20 minute lecture. www.birtharts.com Train to become a doula!",
+    "identifier": "BirthArtsInternationalPosteriorbackLabor",
+    "licenseurl": "http://creativecommons.org/licenses/by-nc-nd/3.0/us/",
+    "mediatype": "audio",
+    "title": "Birth Arts International Posterior/Back Labor"
+   },
+   {
+    "identifier": "no_licence_item",
+    "title": "Home movie without a licence",
+    "mediatype": "movies",
+    "collection": [
+     "opensource_movies",
+     "community"
+    ],
+    "date": "2001-01-01T00:00:00Z"
+   },
+   {
+    "identifier": "prelinger_without_licence",
+    "title": "Ephemeral film",
+    "mediatype": "movies",
+    "collection": [
+     "prelinger"
+    ],
+    "date": "1951-01-01T00:00:00Z"
+   },
+   {
+    "identifier": "arr_licence",
+    "title": "All rights reserved upload",
+    "mediatype": "movies",
+    "collection": [
+     "opensource_movies"
+    ],
+    "licenseurl": "https://example.org/all-rights-reserved"
+   }
+  ]
+ }
+}

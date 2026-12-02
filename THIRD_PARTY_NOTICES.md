@@ -106,6 +106,31 @@ The apps can use these free community services; their data has its own terms:
 
 See [PRIVACY.md](PRIVACY.md) for what is sent to them.
 
+## Video and audio sources (content, not software)
+
+BipPlay plays items from these sources as they publish them; nothing of theirs is included in
+this repository except the small lists in `core/src/main/assets/sources/` (names, addresses,
+licence names). Each item's own credit and licence are shown in the player and saved with downloads.
+Details and rules: [docs/SOURCES.md](docs/SOURCES.md).
+
+- **NASA Image and Video Library**, https://images.nasa.gov: NASA media, generally not subject to
+  copyright in the United States (NASA media usage guidelines). Credit "NASA". No endorsement implied.
+- **Blender Foundation open movies**, https://studio.blender.org/films/:
+  - *Big Buck Bunny* (2008): (c) copyright 2008, Blender Foundation | www.bigbuckbunny.org, CC BY 3.0
+  - *Elephants Dream* (2006): (c) copyright 2006, Blender Foundation / Netherlands Media Art Institute | www.elephantsdream.org, CC BY 2.5
+  - *Sintel* (2010): (c) copyright Blender Foundation | durian.blender.org, CC BY 3.0
+  - *Tears of Steel* (2012): (CC) Blender Foundation | mango.blender.org, CC BY 3.0 (soundtrack CC BY-ND 3.0)
+
+  Played from Wikimedia Commons' copies and blender.org. Logos are not part of the licences and are not used.
+- **Internet Archive**, https://archive.org: items under Creative Commons licences or the Public
+  Domain Mark (each item's own licence), and Prelinger Archives films shown on the Internet Archive.
+- **Wikimedia Commons**, https://commons.wikimedia.org: each video under its own free licence,
+  credited to its author as Commons records it.
+- **PeerTube** instances listed in `core/src/main/assets/sources/peertube_instances.json`: each video
+  under the licence its creator chose (shown in the player).
+- **Podcasts**: each show's own content, played as published (including NASA's Curious Universe, TED
+  Talks Daily and NPR's shows if you add them; NPR's podcasts are for personal, non-commercial use).
+
 ## Bip, the robot
 
 Bip's 3D model and animations (`core/src/main/assets/bip/*.webp`) were made by the BipPlay author
@@ -133,5 +158,7 @@ It does not use any YouTube or Google logo.
 
 ## Trademarks
 
-YouTube is a trademark of Google LLC. BipPlay is not affiliated with, endorsed by or sponsored by
-YouTube or Google. Other names belong to their owners.
+YouTube and Google are trademarks of Google LLC; Fire TV and Amazon are trademarks of Amazon.com, Inc.
+or its affiliates. BipPlay is not affiliated with, endorsed by or sponsored by YouTube, Google, Amazon
+or any other company or service named here. Other names belong to their owners and are used only to
+describe what BipPlay works with. See [LEGAL.md](LEGAL.md).

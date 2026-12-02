@@ -8,6 +8,7 @@ Endpoints (all require ``Authorization: Bearer <BIPPLAY_TOKEN>``):
   GET  /search?q=..     search results (backup for the app's search)
   GET  /list?url=..     videos of a channel or playlist (backup)
   GET  /clients         current YouTube app versions for the app's own engine
+  GET  /rules           the signed engine rules pack for the app's own engine (data only; checked daily)
   POST /profile         the phone's interests ("For you"); triggers a feed rebuild
   GET  /feed            the prepared "For you" feed (?refresh=true asks for a rebuild)
   POST /events          recommendations shown / opened, watch time (ranker, Kids limits)
@@ -62,12 +63,14 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTex
 from . import catalog, kidsafe
 from . import circles as circles_policy
 from .safety import HELD, NO, OK, KidsSafety, level_of
+from . import sources_safety
 from .themes import watch_themes
 from .family import HOME, Household, allowed_channel, filter_for_kid, kid_channels, kid_status, learning_stars
 from .series import SeriesFinder, parse_episode
 from .remote import POLL_WAIT_S, RemoteHub, clean_command
 from .health import EngineHealth, Metrics, categorize, resident_bytes
 from .prefetch import PrefetchCache, Prefetcher, download, parse_hours, video_id
+from .prefetch import enabled_from_env as prefetch_enabled_from_env
 from .pairing import PAGE as PAIR_PAGE, PairingCodes, pretty as pretty_code
 from .invites import Invites, app_link as invite_app_link, circle_code, fingerprint as tls_fingerprint
 from .invites import pin_applies
@@ -75,6 +78,7 @@ from .report import household_report
 from .ml import Embedder
 from .recommend import FeedService, JsonFile
 from .extract import BadRequest, Extractor
+from .rules import DEFAULT_URL as RULES_DEFAULT_URL, RuleStore
 
 log = logging.getLogger("bipplay")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -91,7 +95,7 @@ PROBE_ENABLED = os.environ.get("BIPPLAY_PROBE", "true").lower() == "true"
 PROBE_MINUTES = max(5.0, float(os.environ.get("BIPPLAY_PROBE_MINUTES", "30")))
 STARTED_AT = time.time()
 # Instant play: overnight downloads of what the household will likely watch next.
-PREFETCH_ENABLED = os.environ.get("BIPPLAY_PREFETCH", "true").lower() == "true"
+PREFETCH_ENABLED = prefetch_enabled_from_env()  # BIPPLAY_PREFETCH, or prefetch.PREFETCH_DEFAULT when unset
 PREFETCH_GB = float(os.environ.get("BIPPLAY_PREFETCH_GB", "30"))
 PREFETCH_MIN_FREE_GB = float(os.environ.get("BIPPLAY_PREFETCH_MIN_FREE_GB", "20"))
 PREFETCH_HOURS = parse_hours(os.environ.get("BIPPLAY_PREFETCH_HOURS", "2-6"))
@@ -100,12 +104,16 @@ PREFETCH_HEIGHT = int(os.environ.get("BIPPLAY_PREFETCH_HEIGHT", "1080"))
 PREFETCH_LOW_HEIGHT = int(os.environ.get("BIPPLAY_PREFETCH_LOW_HEIGHT", "720"))
 PREFETCH_MAX_PER_NIGHT = int(os.environ.get("BIPPLAY_PREFETCH_MAX_PER_NIGHT", "40"))
 PREFETCH_FEED_PER_PROFILE = int(os.environ.get("BIPPLAY_PREFETCH_FEED", "8"))
+# Engine rules for the apps' own engine: a signed data file, fetched once a day (docs/ENGINES.md).
+RULES_ENABLED = os.environ.get("BIPPLAY_RULES", "true").lower() == "true"
+RULES_URL = os.environ.get("BIPPLAY_RULES_URL", RULES_DEFAULT_URL)
 
 if len(TOKEN) < 24:
     sys.exit("BIPPLAY_TOKEN must be set to a random secret of at least 24 characters")
 
 app = FastAPI(title="BipPlay server", docs_url=None, redoc_url=None, openapi_url=None)
 extractor = Extractor()
+rule_store = RuleStore(os.path.join(DATA_DIR, "rules", "pack.json"), url=RULES_URL)
 FEED_INTERVAL_MIN = float(os.environ.get("BIPPLAY_FEED_INTERVAL_MIN", "90"))
 # Multilingual meaning model for "For you" (downloaded once into /data/models, ~220 MB).
 ML_ENABLED = os.environ.get("BIPPLAY_ML", "true").lower() == "true"
@@ -218,11 +226,35 @@ class KidSearchLog:
         self.file = JsonFile(path)
         self.lock = threading.Lock()
 
-    def add(self, pid: str, q: str, outcome: str, shown: int = 0, held: int = 0) -> None:
+    def add(self, pid: str, q: str, outcome: str, shown: int = 0, held: int = 0, near: list[str] | None = None,
+            sources: bool = False) -> None:
+        """near: up to 3 titles of results near the line (shown with a note, held, or hidden for a
+        weak reason), for the weekly report. sources: results from the legal sources (not YouTube)."""
         with self.lock:
             d = self.file.load({})
             items = d.setdefault(pid, [])
-            items.append({"q": q[:120], "at": int(time.time()), "outcome": outcome, "shown": shown, "held": held})
+            now = int(time.time())
+            last = items[-1] if items else None
+            # The same search a moment ago (YouTube and the sources answer separately): one entry.
+            if last and last.get("q") == q[:120] and now - int(last.get("at") or 0) <= 120 and \
+                    "refused" not in (last.get("outcome"), outcome):
+                rank = {"ok": 0, "near": 1, "doubtful": 2}
+                if rank.get(outcome, 0) > rank.get(last.get("outcome"), 0):
+                    last["outcome"] = outcome
+                last["shown"] = int(last.get("shown") or 0) + shown
+                last["held"] = int(last.get("held") or 0) + held
+                if near:
+                    last["near"] = list(dict.fromkeys((last.get("near") or []) + [str(t)[:120] for t in near]))[:3]
+                if sources:
+                    last["sources"] = True
+                self.file.save(d)
+                return
+            entry = {"q": q[:120], "at": now, "outcome": outcome, "shown": shown, "held": held}
+            if near:
+                entry["near"] = [str(t)[:120] for t in near[:3]]
+            if sources:
+                entry["sources"] = True
+            items.append(entry)
             d[pid] = items[-400:]
             self.file.save(d)
 
@@ -767,7 +799,7 @@ def _kid_search(profile: dict, q: str, limit: int, order: str, with_held: bool =
     shown = [v for v in found if v.get("url") in mine or (v.get("url") in verdicts and verdicts[v.get("url")].decision == OK)]
     held_all = [v for v in others if verdicts[v.get("url")].decision == HELD]
     kid_searches.add(pid, q.strip(), "doubtful" if held_all and len(held_all) >= len(shown) else "ok",
-                     len(shown), len(held_all))
+                     len(shown), len(held_all), near=[str(v.get("title") or "") for v in held_all if v.get("title")][:3])
     if len(held_all) >= 3 and len(held_all) >= len(shown):
         _ask_parent_now(profile, q.strip(), held_all)
     held = [{**v, "held": True} for v in held_all] if with_held else []
@@ -888,6 +920,12 @@ def related(url: str, title: str, uploader: str = "", who_=Depends(who)):
 @app.get("/clients", dependencies=[Depends(require_token)])
 def clients():
     return catalog.clients()
+
+
+@app.get("/rules", dependencies=[Depends(require_token)])
+def rules():
+    """The newest engine rules pack this server checked (phones check its signature again), or null."""
+    return {"pack": rule_store.current(), "status": rule_store.status()}
 
 
 @app.post("/sync", dependencies=[Depends(require_token)])
@@ -1095,6 +1133,8 @@ def family_report_summary(days: int = 7, who_=Depends(who)):
              "themes": [t["label"] for t in r.get("themes") or []],
              "refused": sum(1 for s in r.get("searches") or [] if s["outcome"] == "refused"),
              "doubtful": sum(1 for s in r.get("searches") or [] if s["outcome"] == "doubtful"),
+             # Searches with results near the line (shown with a note, held, hidden for a weak reason).
+             "nearLine": sum(1 for s in r.get("searches") or [] if s.get("near")),
              "searches": len(r.get("searches") or [])}
             for r in rep["profiles"] if r.get("kind") == "kid"]
     return {"from": rep["from"], "to": rep["to"], "kids": kids}
@@ -1361,6 +1401,56 @@ async def kids_answer(ask_id: int, request: Request, who_=Depends(who)):
     return {"ok": True, "ask": entry}
 
 
+@app.post("/kids/check-items", dependencies=[Depends(require_token), Depends(suggest_limit)])
+async def kids_check_items(request: Request, who_=Depends(who)):
+    """A kid's results from the legal sources (NASA, Blender, Internet Archive, Wikimedia Commons,
+    PeerTube, podcasts), or one item before it plays: the server's verdict for each (it stays the
+    authority while it can be reached; see sources_safety.py). {"q": "...", "purpose": "search" |
+    "play", "items": [...]}. A search with a clearly-not-for-kids word is refused, as /search does."""
+    profile = who_[0]
+    body = await request.body()
+    if len(body) > 256 * 1024:
+        raise HTTPException(status_code=413, detail="too large")
+    try:
+        data = json.loads(body or b"{}")
+        if not isinstance(data, dict):
+            raise ValueError("object expected")
+        q = str(data.get("q") or "").strip()[:200]
+        purpose = "play" if data.get("purpose") == "play" else "search"
+        raw = data.get("items") if isinstance(data.get("items"), list) else []
+        items = [it for it in (sources_safety.clean_item(x) for x in raw[:80]) if it]
+    except (ValueError, TypeError) as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    if profile.get("kind") != "kid":
+        return {"items": [{"url": it["url"], "decision": sources_safety.SHOW} for it in items]}
+    pid = profile.get("id") or ""
+    if q and purpose == "search" and kidsafe.blocked_word(q):
+        kid_alerts.add(profile, "blocked_search", q)
+        kid_searches.add(pid, q, "refused", sources=True)
+        kids_safety.label(q, 0, "search")
+        return {"refused": True, "items": []}
+    rules = profile.get("kids") or {}
+    topics = [c.get("name") or "" for c in kid_channels(profile)] + [str(t) for t in rules.get("topics") or []]
+    verdicts = sources_safety.check_items(
+        profile, level_of(profile), q, items,
+        blocked=lambda it: kids_safety.blocked(it) or kids_safety.denied_for(pid, it["url"]),
+        approved=lambda it: kids_safety.allowed_for(pid, it["url"]) or allowed_channel(profile, it["uploader"], it["uploaderUrl"]),
+        p_safe=kids_safety.p_safe, topics=topics)
+    for it, v in zip(items, verdicts):
+        if v["decision"] == sources_safety.HOLD:
+            _held_info[it["url"]] = {"title": it["title"], "uploader": it["uploader"], "uploaderUrl": it["uploaderUrl"]}
+    while len(_held_info) > 500:
+        _held_info.pop(next(iter(_held_info)))
+    if purpose == "search" and q:
+        shown = sum(v["decision"] in (sources_safety.SHOW, sources_safety.NOTE) for v in verdicts)
+        held = sum(v["decision"] == sources_safety.HOLD for v in verdicts)
+        near = sources_safety.near_titles(items, verdicts)
+        kid_searches.add(pid, q, "doubtful" if held and held >= shown else ("near" if near else "ok"), shown, held,
+                         near=near, sources=True)
+        _report_cache.clear()
+    return {"items": [{k: v[k] for k in ("url", "decision", "note") if k in v} for v in verdicts]}
+
+
 @app.get("/kid-alerts", dependencies=[Depends(require_token)])
 def kid_alerts_endpoint(since: int = 0, who_=Depends(who)):
     """For parents' phones: alerts newer than `since` (never answered to a kid profile)."""
@@ -1428,3 +1518,5 @@ if PROBE_ENABLED:
     threading.Thread(target=_self_check_loop, daemon=True).start()
 if PREFETCH_ENABLED:
     threading.Thread(target=prefetcher.loop, daemon=True, name="prefetch").start()
+if RULES_ENABLED:
+    threading.Thread(target=rule_store.loop, daemon=True, name="rules").start()

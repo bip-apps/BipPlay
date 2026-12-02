@@ -129,6 +129,9 @@ object ServerClient {
     /** Current YouTube app versions from yt-dlp, for the BipPlay engine. */
     fun clients(): JSONObject = execute(request("/clients"))
 
+    /** The engine rules pack the home server keeps (it checked the signature; the app checks again). null = none. */
+    fun rulePack(): String? = execute(request("/rules")).optJSONObject("pack")?.toString()
+
     fun search(query: String, order: String = "relevance"): List<ResultItem> {
         val builder = request("/search")
         val url = builder.build().url.newBuilder().addQueryParameter("q", query).addQueryParameter("order", order)
@@ -294,6 +297,31 @@ object ServerClient {
             .put("uploaderUrl", uploaderUrl.orEmpty()).put("thumbnail", thumbnail.orEmpty())
             .toString().toRequestBody("application/json".toMediaType())
         return execute(request("/kids/ask").post(body)).getJSONObject("ask").toAsk()
+    }
+
+    /** The home server's verdict on a kid's results from the legal sources (or one item before it plays). */
+    data class SourceVerdicts(val refused: Boolean, val decisions: Map<String, Pair<String, String?>>)
+
+    /**
+     * POST /kids/check-items: the server stays the authority for a kid while it can be reached.
+     * Each item: what the kids rules need (title, channel, source, trust, the source's own flags).
+     * Throws when the server can't be reached (the phone's own score is used then).
+     */
+    fun kidsCheckItems(query: String?, purpose: String, items: List<app.bipplay.sources.SourceItem>): SourceVerdicts {
+        val arr = JSONArray()
+        items.take(80).forEach { s ->
+            arr.put(JSONObject().put("url", s.url).put("title", s.title).put("uploader", s.author)
+                .put("uploaderUrl", s.authorUrl ?: "").put("description", s.description.take(1000))
+                .put("tags", JSONArray(s.tags.take(30))).put("source", s.source.name).put("trust", s.kids.trust)
+                .put("adult", s.kids.adult).put("madeForKids", s.kids.madeForKids).put("kidsPool", s.kids.kidsPool)
+                .put("minLevel", s.kids.minLevel ?: JSONObject.NULL).put("isLive", s.isLive))
+        }
+        val body = JSONObject().put("q", query ?: "").put("purpose", purpose).put("items", arr)
+        val o = execute(request("/kids/check-items").post(jsonBody(body)))
+        val out = o.optJSONArray("items") ?: JSONArray()
+        val decisions = (0 until out.length()).map { out.getJSONObject(it) }
+            .associate { it.optString("url") to (it.optString("decision") to it.optString("note").ifBlank { null }) }
+        return SourceVerdicts(o.optBoolean("refused"), decisions)
     }
 
     /** A kid: their requests and the answers. A parent: requests waiting for an answer. */
@@ -630,7 +658,9 @@ object ServerClient {
     }
 
     data class KidWeek(val name: String, val avatar: String?, val minutes: Int, val stars: Int, val topChannel: String?,
-                       val themes: List<String> = emptyList(), val searches: Int = 0, val refused: Int = 0, val doubtful: Int = 0)
+                       val themes: List<String> = emptyList(), val searches: Int = 0, val refused: Int = 0, val doubtful: Int = 0,
+                       /** Searches with results near the line (shown with a note, held, hidden for a weak reason). */
+                       val nearLine: Int = 0)
 
     /** Each kid's week (minutes, stars, top channel): the parents' Sunday notification. */
     fun weeklySummary(days: Int = 7): List<KidWeek> {
@@ -644,6 +674,7 @@ object ServerClient {
                 topChannel = k.optString("topChannel").takeIf { it.isNotBlank() && it != "null" },
                 themes = k.optJSONArray("themes")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty(),
                 searches = k.optInt("searches"), refused = k.optInt("refused"), doubtful = k.optInt("doubtful"),
+                nearLine = k.optInt("nearLine"),
             )
         }
     }

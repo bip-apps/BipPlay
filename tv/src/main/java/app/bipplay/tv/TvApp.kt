@@ -116,6 +116,7 @@ import app.bipplay.data.withoutShortsIfHidden
 import app.bipplay.player.PlayerConnection
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
@@ -378,7 +379,8 @@ private fun TvVideoCard(
             fontWeight = if (focused) FontWeight.Bold else FontWeight.Normal,
         )
         Text(
-            subtitle ?: video.uploader, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            subtitle ?: listOfNotNull(video.uploader.ifBlank { null }, app.bipplay.sources.Sources.label(video.source))
+                .joinToString(" · "), maxLines = 1, overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.bodySmall,
             color = if (subtitle != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -637,13 +639,18 @@ private fun TvSearch(play: (String) -> Unit, onMenu: () -> Unit) {
         searchJob = scope.launch {
             try {
                 var held = 0
-                val videos = if (Settings.serverConfigured) withContext(Dispatchers.IO) {
+                // The legal sources (docs/SOURCES.md), searched alongside YouTube, kids rules applied.
+                val fromSources = if (newest) null else scope.async(Dispatchers.IO) {
+                    runCatching { app.bipplay.data.UnifiedSearch.sourceVideos(searched) }.getOrDefault(emptyList())
+                }
+                val youtube = if (Settings.serverConfigured) withContext(Dispatchers.IO) {
                     // Held-back videos (Ask a parent) are for the phone, where their picture is blurred.
                     val all = ServerClient.search(searched, if (newest) "newest" else "relevance")
                         .filterIsInstance<ResultItem.Video>().map { it.item }
                     held = all.count { it.held }
                     all.filterNot { it.held }
                 } else YouTube.search(searched).items.filterIsInstance<ResultItem.Video>().map { it.item }
+                val videos = app.bipplay.data.UnifiedSearch.merge(youtube, fromSources?.await().orEmpty())
                 results = (if (newest) videos.sortedByDescending { it.uploadedEpochMs ?: Long.MIN_VALUE } else videos)
                     .withoutShortsIfHidden()
                 app.bipplay.ui.Bip.found(searched, results.size + held, held)
@@ -858,6 +865,8 @@ private fun TvPlayerPanel(
     focus: FocusRequester,
     onWatchOn: () -> Unit,
     modifier: Modifier = Modifier,
+    /** A legal source's credits and licence (docs/SOURCES.md). */
+    credit: String? = null,
 ) {
     var position by remember { mutableStateOf(0L) }
     var duration by remember { mutableStateOf(0L) }
@@ -883,6 +892,8 @@ private fun TvPlayerPanel(
     ) {
         if (title.isNotBlank()) Text(title, color = Color.White, style = MaterialTheme.typography.titleMedium,
             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 36.dp))
+        if (!credit.isNullOrBlank()) Text(credit, color = Color(0xCCFFFFFF), style = MaterialTheme.typography.bodySmall,
+            maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 36.dp))
         Row(Modifier.fillMaxWidth().padding(horizontal = 36.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Text(clockText(position), color = Color.White, style = MaterialTheme.typography.labelLarge)
@@ -1254,6 +1265,7 @@ private fun TvPlayer(url: String, onClose: () -> Unit, onRelated: (String) -> Un
             focus = relatedFocus,
             onWatchOn = { watchOn = true },
             modifier = Modifier.align(Alignment.BottomCenter),
+            credit = info?.origin?.let { "${it.attribution} · Licence: ${it.licence.name}" },
         )
         if (watchOn) TvWatchOnDialog(
             url = url,
@@ -1263,6 +1275,9 @@ private fun TvPlayer(url: String, onClose: () -> Unit, onRelated: (String) -> Un
             onDismiss = { watchOn = false },
             onSent = { watchOn = false; PlayerConnection.stop(); onClose() },
         )
+        if (vm.discretionFor != null) {
+            app.bipplay.ui.ViewerDiscretionDialog(onPlay = vm::playAnyway, onCancel = vm::declineDiscretion)
+        }
         when {
             !showRelated && vm.error != null && vm.askParent -> app.bipplay.ui.AskParentPanel(url) { vm.load() }
             !showRelated && vm.error != null -> ErrorMessage(

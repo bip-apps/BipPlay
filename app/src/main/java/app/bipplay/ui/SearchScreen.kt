@@ -5,6 +5,8 @@ import app.bipplay.data.Settings
 import androidx.compose.runtime.collectAsState
 import app.bipplay.data.isShort
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -57,6 +59,10 @@ class SearchViewModel : ViewModel() {
     var loading by mutableStateOf(false)
     var error by mutableStateOf<String?>(null)
     var showingResults by mutableStateOf(false)
+    /** Which sources to search: All · YouTube · NASA · Archive · Commons · PeerTube · Podcasts. */
+    var filter by mutableStateOf(app.bipplay.sources.SearchFilter.ALL)
+    /** A kid's harmful search, or nothing safe found: ideas instead of an error. */
+    var somethingElse by mutableStateOf<app.bipplay.data.UnifiedSearch.SomethingElse?>(null)
     private var searchedQuery = ""
     private var nextPage: Page? = null
     private var loadingMore = false
@@ -86,13 +92,18 @@ class SearchViewModel : ViewModel() {
         showingResults = true
         loading = true
         error = null
+        somethingElse = null
         Bip.searching()
+        val f = filter
         viewModelScope.launch {
-            runCatching { YouTube.search(q) }
+            runCatching { app.bipplay.data.UnifiedSearch.search(q, f) }
                 .onSuccess {
                     results = it.items
                     nextPage = it.nextPage
-                    Bip.found(q, it.items.size, it.items.count { r -> r is ResultItem.Video && r.item.held })
+                    somethingElse = it.somethingElse
+                    // A kid's search for something not for kids: Bip shakes his head, gently, with ideas.
+                    if (it.somethingElse != null && Profiles.isKid) Bip.refused()
+                    else Bip.found(q, it.items.size, it.items.count { r -> r is ResultItem.Video && r.item.held })
                 }
                 .onFailure {
                     error = it.friendly()
@@ -106,8 +117,15 @@ class SearchViewModel : ViewModel() {
         }
     }
 
+    fun pick(f: app.bipplay.sources.SearchFilter) {
+        if (f == filter) return
+        filter = f
+        if (showingResults && searchedQuery.isNotBlank()) search(searchedQuery)
+    }
+
     fun loadMore() {
         val page = nextPage ?: return
+        if (!filter.includesYouTube) return
         if (loadingMore) return
         loadingMore = true
         viewModelScope.launch {
@@ -151,7 +169,7 @@ fun SearchScreen(
         OutlinedTextField(
             value = vm.query,
             onValueChange = vm::onQueryChange,
-            placeholder = { Text("Search YouTube") },
+            placeholder = { Text("Search videos and podcasts") },
             singleLine = true,
             leadingIcon = { Icon(Icons.Default.Search, null) },
             trailingIcon = {
@@ -169,6 +187,8 @@ fun SearchScreen(
                 // Room for Bip, who watches the search from the top corner.
                 .padding(start = 12.dp, top = 12.dp, bottom = 12.dp, end = if (Bip.enabled) 84.dp else 12.dp),
         )
+
+        SourceFilterRow(vm.filter, vm::pick)
 
         when {
             !vm.showingResults && vm.suggestions.isNotEmpty() -> LazyColumn {
@@ -190,6 +210,8 @@ fun SearchScreen(
                 }
             }
             vm.loading -> Loading()
+            vm.showingResults && vm.somethingElse != null ->
+                SomethingElsePanel(vm.somethingElse!!, onIdea = { focus.clearFocus(); vm.search(it) }, openVideo = openVideo)
             vm.error != null -> ErrorMessage(vm.error!!) { vm.search() }
             vm.showingResults && vm.results.isEmpty() -> EmptyMessage("No results")
             vm.showingResults -> LazyColumn(state = listState) {
@@ -208,7 +230,14 @@ fun SearchScreen(
                     }
                 }
             }
-            else -> EmptyMessage("Search for videos and channels")
+            else -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                Text(
+                    "Search YouTube, NASA, the Internet Archive, Wikimedia Commons, PeerTube and your podcasts",
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(16.dp),
+                )
+                FeaturedSources(Profiles.isKid, openVideo)
+            }
         }
     }
 }
