@@ -78,9 +78,10 @@ object Settings {
         get() = prefs.getString("bip_hidden_on", "") ?: ""
         set(v) = prefs.edit().putString("bip_hidden_on", v).apply()
 
-    // Take it with you: copies of home videos on the phone (charging + Wi-Fi)
+    // Take it with you: copies of home videos on the phone (charging + Wi-Fi). The default comes from
+    // the build (Defaults.AUTO_COPIES: on in the family build, off in the public one); a saved choice wins.
     var takeItWithYou: Boolean
-        get() = bool("take_it_with_you", true)
+        get() = bool("take_it_with_you", Defaults.AUTO_COPIES)
         set(v) = setBool("take_it_with_you", v)
     var takeItWithYouGb: Int
         get() = prefs.getInt("take_it_with_you_gb", 4)

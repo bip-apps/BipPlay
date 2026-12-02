@@ -447,6 +447,11 @@ private fun TakeItWithYouRow() {
         on,
     ) { on = it; Settings.takeItWithYou = it }
     if (on) {
+        Text(
+            app.bipplay.data.Defaults.AUTO_COPIES_NOTE,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         Row(
             Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,

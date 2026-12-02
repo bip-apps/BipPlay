@@ -34,7 +34,7 @@ home server of your own that syncs everything between your devices.
 - Family profiles, a parent PIN, and a **kids mode**: hand-picked kids channels by age, every other
   video judged at home on real risk, "Ask a parent", daily time limits and bedtime, a weekly family report
 - "Watch on…" (send a video from the phone to the TV), the phone as a remote, "Continue here?"
-- Instant play: what you'll likely watch next is downloaded overnight
+- Instant play: what you'll likely watch next is downloaded overnight (off by default; you turn it on)
 - Connect a new phone or TV with a QR code or an 8-letter code (no long passwords)
 
 ## Screenshots

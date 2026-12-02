@@ -64,6 +64,7 @@ from .series import SeriesFinder, parse_episode
 from .remote import POLL_WAIT_S, RemoteHub, clean_command
 from .health import EngineHealth, Metrics, categorize, resident_bytes
 from .prefetch import PrefetchCache, Prefetcher, download, parse_hours, video_id
+from .prefetch import enabled_from_env as prefetch_enabled_from_env
 from .pairing import PAGE as PAIR_PAGE, PairingCodes, pretty as pretty_code
 from .invites import Invites, app_link as invite_app_link, circle_code, fingerprint as tls_fingerprint
 from .invites import pin_applies
@@ -87,7 +88,7 @@ PROBE_ENABLED = os.environ.get("BIPPLAY_PROBE", "true").lower() == "true"
 PROBE_MINUTES = max(5.0, float(os.environ.get("BIPPLAY_PROBE_MINUTES", "30")))
 STARTED_AT = time.time()
 # Instant play: overnight downloads of what the household will likely watch next.
-PREFETCH_ENABLED = os.environ.get("BIPPLAY_PREFETCH", "true").lower() == "true"
+PREFETCH_ENABLED = prefetch_enabled_from_env()  # BIPPLAY_PREFETCH, or prefetch.PREFETCH_DEFAULT when unset
 PREFETCH_GB = float(os.environ.get("BIPPLAY_PREFETCH_GB", "30"))
 PREFETCH_MIN_FREE_GB = float(os.environ.get("BIPPLAY_PREFETCH_MIN_FREE_GB", "20"))
 PREFETCH_HOURS = parse_hours(os.environ.get("BIPPLAY_PREFETCH_HOURS", "2-6"))

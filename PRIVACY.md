@@ -30,7 +30,7 @@ share it). There is no telemetry.
 
 | Connects to | When | Why |
 |---|---|---|
-| **YouTube** (through yt-dlp) | when a device asks for a video, a search or a channel; when the feed is rebuilt; overnight for instant play | to fetch videos and lists, like the apps do |
+| **YouTube** (through yt-dlp) | when a device asks for a video, a search or a channel; when the feed is rebuilt; overnight for instant play, if you turned it on | to fetch videos and lists, like the apps do |
 | `i.ytimg.com` | before a kid plays a video from an unknown channel (kids thumbnail check, on in the provided `docker-compose.yml`) | to download the video's thumbnail and check it on your server |
 | `suggestqueries.google.com` | while someone types a search | search suggestions (only the typed text is sent) |
 | **PyPI** (`pypi.org` and its file servers) | on every start and once a day, if `BIPPLAY_AUTO_UPDATE=true` (the default) | to check for and install the newest **yt-dlp** (YouTube changes often) |

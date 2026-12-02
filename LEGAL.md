@@ -58,11 +58,11 @@ profiles or any other data, and cannot recover them for you.
 - **Copies for later.** BipPlay can keep copies of videos:
   - **Downloads** on the phone, only when you ask for one;
   - **Instant play** on the home server: videos the family is likely to watch next are downloaded
-    overnight. It is **on by default** in the provided server settings and can be turned off with
-    `BIPPLAY_PREFETCH=false` in the server's `.env`;
+    overnight. It is **off by default**: copies are made only if you turn it on, with
+    `BIPPLAY_PREFETCH=true` in the server's `.env` (and you can turn it off again);
   - **Take it with you** on a phone connected to a home server: some of those copies are kept on
-    the phone for watching offline. It is **on by default** (up to 4 GB) and can be turned off in
-    Settings.
+    the phone for watching offline. It is **off by default**: copies are made only if you turn it
+    on in Settings (up to 4 GB, your choice), and you can turn it off again.
 
   All copies stay on your own devices. Use these features only where your local law allows private
   copies, and only for personal, household use (see section 5).

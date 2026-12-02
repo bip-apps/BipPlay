@@ -36,6 +36,21 @@ STALE_S = 7 * 24 * 3600          # not a candidate and unused this long -> remov
 MAX_DURATION_S = 3 * 3600         # longer videos (streams, films) are never pre-downloaded
 BYTES_PER_SEC_ESTIMATE = 600_000  # ~1080p H.264 + AAC, used before the real size is known
 
+# Whether instant play runs when BIPPLAY_PREFETCH is not set. On in the family's own build; the public
+# export (tools/export_public.py) turns it off, so a public server only makes copies once its owner
+# turns them on (owner decision, 2026-12-02). An explicit BIPPLAY_PREFETCH=true/false always wins.
+PREFETCH_DEFAULT = False
+
+
+def enabled_from_env(env: "dict[str, str] | None" = None) -> bool:
+    """BIPPLAY_PREFETCH when it is set (true/false), else :data:`PREFETCH_DEFAULT`."""
+    value = (os.environ if env is None else env).get("BIPPLAY_PREFETCH", "").strip().lower()
+    if value in ("true", "1", "yes", "on"):
+        return True
+    if value in ("false", "0", "no", "off"):
+        return False
+    return PREFETCH_DEFAULT
+
 
 def video_id(url: str | None) -> str | None:
     """YouTube video id of a watch / youtu.be / shorts / live URL."""
