@@ -18,6 +18,8 @@ enum class SourceId(val label: String) {
     COMMONS("Wikimedia Commons"),
     PEERTUBE("PeerTube"),
     PODCAST("Podcast"),
+    /** The family's own videos, from its BipPic photo library through the home server (family only, [OurVideos]). */
+    OURS("Our videos"),
     ;
 
     companion object {
@@ -34,6 +36,7 @@ enum class SearchFilter(val label: String, val source: SourceId?) {
     COMMONS("Commons", SourceId.COMMONS),
     PEERTUBE("PeerTube", SourceId.PEERTUBE),
     PODCASTS("Podcasts", SourceId.PODCAST),
+    OURS("Ours", SourceId.OURS),
     ;
 
     val includesYouTube: Boolean get() = this == ALL || this == YOUTUBE
@@ -60,6 +63,8 @@ enum class LicenceKind(val free: Boolean) {
     COLLECTION_PERMISSION(false),
     /** Published by its own creator for anyone to watch or hear (PeerTube, podcast feeds). */
     CREATOR_PUBLISHED(false),
+    /** The family's own video ("Our videos"): no licence to show, never shared outside the family. */
+    FAMILY_OWN(false),
 }
 
 data class Licence(val kind: LicenceKind, val name: String, val url: String? = null) {
@@ -68,6 +73,9 @@ data class Licence(val kind: LicenceKind, val name: String, val url: String? = n
     companion object {
         val NASA = Licence(LicenceKind.PUBLIC_DOMAIN, "Public domain (NASA media)",
             "https://www.nasa.gov/nasa-brand-center/images-and-media/")
+
+        /** "Our videos": the family's own (no licence line is shown for it). */
+        val FAMILY = Licence(LicenceKind.FAMILY_OWN, "Your family's video")
 
         /**
          * A Creative Commons or Public Domain Mark licence from its URL, or null when the URL is

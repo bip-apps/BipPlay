@@ -31,7 +31,10 @@ object KidsSearch {
         val base = KidsGuard.kidLevel()
         val level = query?.let { KidsScore.searchLevel(it, base, KidsWords.current) } ?: base
         val family = KidsGuard.family()
-        return Judged(false, items.map { it to KidsScore.assess(KidsScore.candidate(it), level, KidsWords.current, family) })
+        val verdicts = items.map { KidsScore.assess(KidsScore.candidate(it), level, KidsWords.current, family) }
+        // A doubtful search: at most 3 at once (what the family approved isn't counted), as on the server.
+        val capped = KidsScore.capDoubtful(query, verdicts, KidsWords.current) { i -> verdicts[i].score >= 100 }
+        return Judged(false, items.zip(capped))
     }
 
     /** [purpose]: "search" (logged for the weekly report, server only), "play" or "browse". */

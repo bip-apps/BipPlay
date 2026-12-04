@@ -14,6 +14,8 @@ object CrashLog {
         file = File(context.filesDir, "last_crash.txt")
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            // Two crashes within a minute: the next start opens fresh (no crash loop).
+            runCatching { CrashGuard.recordCrash(context) }
             runCatching {
                 val trace = StringWriter().also { error.printStackTrace(PrintWriter(it)) }
                 val version = runCatching {

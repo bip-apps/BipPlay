@@ -1,13 +1,13 @@
 package app.bipplay.data
 
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Test
 
-/** The family's build keeps the automatic copies on by default (the public export turns this off). */
+/** The public build: automatic copies are opt-in (the family's build keeps them on). */
 class DefaultsTest {
-    @Test fun familyBuildKeepsAutomaticCopiesOn() {
-        assertTrue(Defaults.AUTO_COPIES)
+    @Test fun publicBuildKeepsAutomaticCopiesOff() {
+        assertFalse(Defaults.AUTO_COPIES)
     }
 
     @Test fun theNoteIsOnePlainLine() {

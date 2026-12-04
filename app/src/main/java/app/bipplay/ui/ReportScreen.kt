@@ -58,27 +58,24 @@ fun ReportScreen(openVideo: (String) -> Unit) {
     var report by remember { mutableStateOf<JSONObject?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    if (pinSet && pin == null) {
-        PinDialog(
-            title = "Parent PIN",
-            onDismiss = { error = "The family report needs the parent PIN."; pin = "" },
-            check = { p ->
-                try {
-                    report = ServerClient.familyReport(days, p); true
-                } catch (e: ServerClient.ServerException) {
-                    if (e.message?.contains("PIN", ignoreCase = true) == true) false else throw e
-                }
-            },
-            onSuccess = { pin = it },
-        )
-        if (error == null) return
+    var cancelled by remember { mutableStateOf(false) }
+    // Viewing the report is LOW: no question on a parent's phone (Settings -> Parents), else the PIN once.
+    LaunchedEffect(pinSet, cancelled) {
+        if (pin == null && !cancelled) app.bipplay.data.ParentAccess.ask(
+            app.bipplay.data.ParentPolicy.Risk.LOW, "The family report is for parents",
+            onCancel = { cancelled = true; error = "The family report needs the parent PIN." }) { pin = it }
     }
     LaunchedEffect(days, pin, refresh) {
-        if (pinSet && pin.isNullOrEmpty()) return@LaunchedEffect
+        if (pin == null) return@LaunchedEffect
         error = null
-        withContext(Dispatchers.IO) { runCatching { ServerClient.familyReport(days, pin) } }
+        withContext(Dispatchers.IO) { runCatching { ServerClient.familyReport(days, pin?.ifEmpty { null }) } }
             .onSuccess { report = it }
-            .onFailure { error = it.friendly() }
+            .onFailure {
+                // A PIN kept on this phone that was changed elsewhere: forget it and ask again.
+                if (it is ServerClient.ServerException && it.message?.contains("PIN", ignoreCase = true) == true && pinSet) {
+                    app.bipplay.data.ParentAccess.forget(); pin = null; cancelled = false
+                } else error = it.friendly()
+            }
     }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
@@ -258,11 +255,17 @@ private fun KidRequests(pin: String?, refresh: Int, openVideo: (String) -> Unit,
     }
     if (items.isEmpty()) return
     fun answer(a: ServerClient.KidAsk, decision: String) {
-        scope.launch {
-            runCatching { withContext(Dispatchers.IO) { ServerClient.kidsAnswer(a.id, decision, pin) } }
-                .onSuccess { items = items - a; error = null; onChanged() }
-                .onFailure { error = it.friendly() }
+        val send = { p: String? ->
+            scope.launch {
+                runCatching { withContext(Dispatchers.IO) { ServerClient.kidsAnswer(a.id, decision, p?.ifEmpty { null }) } }
+                    .onSuccess { items = items - a; error = null; onChanged() }
+                    .onFailure { error = it.friendly() }
+            }
         }
+        // Saying yes to what a kid asked: MEDIUM (once per trusted session). Saying no needs nothing more.
+        if (decision == "no") send(pin)
+        else app.bipplay.data.ParentAccess.ask(app.bipplay.data.ParentPolicy.Risk.MEDIUM,
+            "Allowing what ${a.name} asked for needs a parent") { send(it.ifEmpty { pin }) }
     }
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
         shape = RoundedCornerShape(20.dp)) {
@@ -311,7 +314,10 @@ private fun BlockedForKids(pin: String?, refresh: Int, onChanged: () -> Unit) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     TextButton(onClick = {
-                        scope.launch { runCatching { withContext(Dispatchers.IO) { ServerClient.kidsUnblock(key, pin) } }; onChanged() }
+                        app.bipplay.data.ParentAccess.ask(app.bipplay.data.ParentPolicy.Risk.MEDIUM,
+                            "Allowing this again for kids needs a parent") { p ->
+                            scope.launch { runCatching { withContext(Dispatchers.IO) { ServerClient.kidsUnblock(key, p.ifEmpty { pin }) } }; onChanged() }
+                        }
                     }) { Text("Allow again") }
                 }
             }

@@ -2,6 +2,7 @@ package app.bipplay.ui
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -37,6 +38,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -61,6 +63,13 @@ import kotlinx.coroutines.withContext
 @Composable
 fun SourceCreditBlock(origin: Credit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
+    if (origin.source == app.bipplay.sources.SourceId.OURS) {
+        // The family's own video: where it comes from, nothing to open, no licence line.
+        Column(modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
+            Text(origin.attribution, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+        }
+        return
+    }
     Column(
         modifier
             .fillMaxWidth()
@@ -81,11 +90,14 @@ fun SourceCreditBlock(origin: Credit, modifier: Modifier = Modifier) {
 /** "All · YouTube · NASA · Archive · Commons · PeerTube · Podcasts". */
 @Composable
 fun SourceFilterRow(selected: SearchFilter, onSelect: (SearchFilter) -> Unit) {
+    // "Ours" only when the home server has the family's videos (else it simply isn't there).
+    val ours by (Sources.ours?.available ?: kotlinx.coroutines.flow.MutableStateFlow(false)).collectAsState()
+    LaunchedEffect(Unit) { withContext(Dispatchers.IO) { runCatching { Sources.ours?.all() } } }
     Row(
         Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        SearchFilter.entries.forEach { f ->
+        SearchFilter.entries.filter { it != SearchFilter.OURS || ours || selected == it }.forEach { f ->
             FilterChip(selected = f == selected, onClick = { onSelect(f) }, label = { Text(f.label) })
         }
     }
@@ -233,5 +245,47 @@ fun FeaturedSources(kid: Boolean, openVideo: (String) -> Unit) {
     Column {
         Text("Free films and space videos", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(16.dp, 8.dp))
         items.forEach { v -> VideoRow(v, onClick = { openVideo(v.url) }) }
+    }
+}
+
+/**
+ * Library: "Our videos", the family's own videos (from its photo library, through the home server),
+ * newest first. Nothing at all when there are none to show (no home server, BipPic not linked or away).
+ */
+@Composable
+fun OurVideosShelf(openVideo: (String) -> Unit) {
+    val me by Profiles.current.collectAsState()
+    var items by remember(me.id) { mutableStateOf<List<VideoItem>>(emptyList()) }
+    LaunchedEffect(me.id) { items = withContext(Dispatchers.IO) { Sources.ourVideos() } }
+    if (items.isEmpty()) return
+    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+        Text("Our videos", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+        androidx.compose.foundation.lazy.LazyRow(
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            items(items, key = { it.url }) { v ->
+                Column(Modifier.width(180.dp).clickable { openVideo(v.url) }) {
+                    androidx.compose.foundation.layout.Box {
+                        coil3.compose.AsyncImage(
+                            model = v.thumbnail, contentDescription = null,
+                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                            modifier = Modifier.fillMaxWidth().height(101.dp)
+                                .clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant),
+                        )
+                        if (v.durationSec > 0) Text(
+                            formatDuration(v.durationSec), style = MaterialTheme.typography.labelSmall,
+                            color = androidx.compose.ui.graphics.Color.White,
+                            modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp)
+                                .background(androidx.compose.ui.graphics.Color(0xAA000000), androidx.compose.foundation.shape.RoundedCornerShape(4.dp))
+                                .padding(horizontal = 4.dp, vertical = 1.dp),
+                        )
+                    }
+                    Text(v.title, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 4.dp))
+                }
+            }
+        }
     }
 }

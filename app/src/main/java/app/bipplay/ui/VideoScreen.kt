@@ -118,6 +118,17 @@ fun VideoScreen(
         }
     }
 
+    // Continue watching: where this profile stopped this video, read once when it opens (not when
+    // the small player is opened again). The player starts there; "Start over" goes back to 0:00.
+    val resumeAt = remember(url) {
+        if (app.bipplay.data.Settings.resumePlayback && PlayerConnection.nowPlaying.value?.url != url)
+            app.bipplay.data.HistoryStore.resumePosition(url) else 0L
+    }
+    var resumeOffer by remember(url) { mutableStateOf(resumeAt > 0) }
+    LaunchedEffect(resumeOffer, info) {
+        if (resumeOffer && info != null) { kotlinx.coroutines.delay(10_000); resumeOffer = false }
+    }
+
     // Start playback once the stream info is loaded (the service then reuses the cached info).
     LaunchedEffect(info, controller) {
         val i = info ?: return@LaunchedEffect
@@ -278,6 +289,17 @@ fun VideoScreen(
             if (!controlsVisible) {
                 MiniProgressLine(progress, Modifier.align(Alignment.BottomCenter))
             }
+        }
+        if (resumeOffer && info != null) Row(
+            Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.secondaryContainer)
+                .padding(horizontal = 16.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Continued from " + app.bipplay.data.ResumeRules.clock(resumeAt),
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.weight(1f))
+            androidx.compose.material3.TextButton(onClick = { controller?.seekTo(0); resumeOffer = false }) { Text("Start over") }
+            androidx.compose.material3.TextButton(onClick = { resumeOffer = false }) { Text("OK") }
         }
         if (vm.discretionFor != null) ViewerDiscretionDialog(onPlay = vm::playAnyway, onCancel = vm::declineDiscretion)
         when {
@@ -448,14 +470,16 @@ private fun VideoDetails(
                         onDismiss = { showSave = false },
                     )
                 }
-                FilterChip(
+                // The family's own videos ("Our videos"): stream only, never sent outside the family.
+                val ours = info.origin?.source == app.bipplay.sources.SourceId.OURS
+                if (!ours) FilterChip(
                     colors = activeChipColors(),
                     selected = false,
                     onClick = { showDownload = true },
                     label = { Text("Download") },
                     leadingIcon = { Icon(Icons.Default.Download, null) },
                 )
-                FilterChip(
+                if (!ours) FilterChip(
                     colors = activeChipColors(),
                     selected = false,
                     onClick = {

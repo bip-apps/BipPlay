@@ -1,8 +1,11 @@
-fastapi>=0.115
-uvicorn>=0.32
+# Exact versions (tested together): a rebuild never pulls a new library by surprise (2026-12-04: FastAPI
+# 0.145+ failed every request). Update on purpose: change a version, run the tests, then deploy.
+fastapi==0.140.13
+uvicorn==0.55.0
+# yt-dlp stays open on purpose: it must follow YouTube's changes (entrypoint.sh also updates it at start).
 yt-dlp[default]>=2026.10.26
-fastembed>=0.9.1
-numpy>=2.0
-qrcode>=7.4
-tzdata>=2025.2
-pycryptodomex>=3.15
+fastembed==0.9.1
+numpy==2.5.5
+qrcode==8.2
+tzdata==2026.6
+pycryptodomex==3.24.2

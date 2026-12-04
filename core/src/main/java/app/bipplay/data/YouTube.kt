@@ -43,7 +43,8 @@ data class VideoItem(
 
 /** YouTube Shorts: a /shorts/ link, or a clip of 60 seconds or less. */
 val VideoItem.isShort: Boolean
-    get() = "/shorts/" in url || durationSec in 1..60
+    // The family's own clips ("Our videos") are often short: never treated as Shorts.
+    get() = source != "OURS" && ("/shorts/" in url || durationSec in 1..60)
 
 /** Applies the "Hide Shorts" setting. */
 fun List<VideoItem>.withoutShortsIfHidden(): List<VideoItem> =

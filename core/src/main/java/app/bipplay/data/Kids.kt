@@ -164,7 +164,12 @@ object KidsGuard {
         if (!Profiles.isKid) return list
         val channels = mine()
         val level = query?.let { KidsScore.searchLevel(it, kidLevel(), KidsWords.current) } ?: kidLevel()
-        return list.mapNotNull { if (onList(channels, it.uploader, it.uploaderUrl)) it else okAway(it, level) }
+        var doubtfulLeft = if (query != null && KidsWords.current.soft(query) != null) KidsScore.DOUBTFUL_SHOWN else Int.MAX_VALUE
+        return list.mapNotNull {
+            if (onList(channels, it.uploader, it.uploaderUrl)) it
+            // A doubtful search: at most 3 from channels the family didn't approve (as on the server).
+            else okAway(it, level)?.takeIf { doubtfulLeft-- > 0 }
+        }
     }
 
     /** A kid's results while the server is away (a doubtful [query] makes the level one step stricter). */
@@ -172,10 +177,11 @@ object KidsGuard {
         if (!Profiles.isKid) return list
         val channels = mine()
         val level = query?.let { KidsScore.searchLevel(it, kidLevel(), KidsWords.current) } ?: kidLevel()
+        var doubtfulLeft = if (query != null && KidsWords.current.soft(query) != null) KidsScore.DOUBTFUL_SHOWN else Int.MAX_VALUE
         return list.mapNotNull { r ->
             when (r) {
                 is ResultItem.Video -> if (onList(channels, r.item.uploader, r.item.uploaderUrl)) r
-                    else okAway(r.item, level)?.let { ResultItem.Video(it) }
+                    else okAway(r.item, level)?.takeIf { doubtfulLeft-- > 0 }?.let { ResultItem.Video(it) }
                 is ResultItem.Channel -> r.takeIf { onList(channels, r.item.name, r.item.url) }
                 is ResultItem.Playlist -> r.takeIf { onList(channels, r.item.uploader, null) }
             }

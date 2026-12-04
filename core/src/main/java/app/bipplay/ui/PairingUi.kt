@@ -100,27 +100,18 @@ fun ConnectAnotherDeviceDialog(onDismiss: () -> Unit) {
     var pair by remember { mutableStateOf<ServerClient.PairCode?>(null) }
     val code = pair?.code
     var error by remember { mutableStateOf<String?>(null) }
-    var askPin by remember { mutableStateOf(pinSet) }
+    var askPin by remember { mutableStateOf(true) }
 
-    if (askPin) {
-        PinDialog(
-            title = "Parent PIN",
-            onDismiss = onDismiss,
-            check = { pin ->
-                try {
-                    pair = ServerClient.pairCode(pin)
-                    true
-                } catch (e: ServerClient.ServerException) {
-                    if (e.message?.contains("PIN", ignoreCase = true) == true) false else throw e
-                }
-            },
-            onSuccess = { askPin = false },
-        )
-        return
-    }
+    // Letting another device in: always confirmed by a parent (HIGH).
+    var parentPin by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) {
-        if (pair == null) {
-            withContext(Dispatchers.IO) { runCatching { ServerClient.pairCode(null) } }
+        app.bipplay.data.ParentAccess.ask(app.bipplay.data.ParentPolicy.Risk.HIGH,
+            "Connecting another device needs a parent", onCancel = onDismiss) { parentPin = it; askPin = false }
+    }
+    if (askPin) return
+    LaunchedEffect(parentPin) {
+        if (pair == null && parentPin != null) {
+            withContext(Dispatchers.IO) { runCatching { ServerClient.pairCode(parentPin?.ifEmpty { null }) } }
                 .onSuccess { pair = it }
                 .onFailure { error = it.friendly() }
         }

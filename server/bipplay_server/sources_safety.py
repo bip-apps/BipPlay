@@ -27,7 +27,8 @@ from . import kidsafe
 LEVELS = ("little", "kid", "older")
 EXCLUDED_SOURCES = {"vimeo", "dailymotion", "odysee", "lbry", "rumble", "bitchute", "khanacademy",
                     "britishpathe", "nebula", "curiositystream"}
-KNOWN_SOURCES = {"NASA", "BLENDER", "ARCHIVE", "COMMONS", "PEERTUBE", "PODCAST", "youtube"}
+# OURS: the family's own videos (ours.py): trusted like a parent's approval, once the server checked it is one.
+KNOWN_SOURCES = {"NASA", "BLENDER", "ARCHIVE", "COMMONS", "PEERTUBE", "PODCAST", "OURS", "youtube"}
 
 LITTLE_SHOW = 85
 LITTLE_HOLD = 60
@@ -77,11 +78,19 @@ def clean_item(raw: Any) -> Optional[dict]:
 
 
 def assess(item: dict, level: str, *, blocked: bool = False, approved: bool = False, p: Optional[float] = None,
-           topics: list[str] | None = None) -> tuple[str, int, list[str], bool, Optional[str]]:
-    """(decision, score, reasons, strong, note) for one source item and one kid."""
+           topics: list[str] | None = None, family: bool = False) -> tuple[str, int, list[str], bool, Optional[str]]:
+    """(decision, score, reasons, strong, note) for one source item and one kid. [family]: the server checked
+    that it is one of the family's own videos ("Our videos", in the kids set): a trusted family source."""
     level = level if level in LEVELS else "kid"
     if blocked:
         return HIDE, 0, ["a parent blocked it"], True, None
+    if item["source"] == "OURS":
+        if not family:       # claims to be a family video but isn't one the server knows: never
+            return HIDE, 0, ["not one of the family's videos"], True, None
+        hard = kidsafe.word_risk(item)[0]
+        if hard:
+            return HIDE, 0, [f"word: {hard}"], True, None
+        return SHOW, 100, ["the family's own video"], False, None
     if item["source"].casefold() in EXCLUDED_SOURCES:
         return HIDE, 0, ["excluded source"], True, None
     if item["adult"]:
@@ -153,7 +162,8 @@ def near_line(decision: str, strong: bool, score: int) -> bool:
 
 def check_items(profile: dict, level: str, query: str, items: list[dict], *,
                 blocked: Callable[[dict], bool], approved: Callable[[dict], bool],
-                p_safe: Callable[[list[str]], Any] | None = None, topics: list[str] | None = None) -> list[dict]:
+                p_safe: Callable[[list[str]], Any] | None = None, topics: list[str] | None = None,
+                family: Callable[[dict], bool] | None = None) -> list[dict]:
     """Verdicts for a kid's source items ([] for grown-ups: nothing to check)."""
     if profile.get("kind") != "kid":
         return [{"url": it["url"], "decision": SHOW} for it in items]
@@ -167,10 +177,25 @@ def check_items(profile: dict, level: str, query: str, items: list[dict], *,
     out = []
     for i, it in enumerate(items):
         p = None if ps is None else float(ps[i])
-        d, score, reasons, strong, note = assess(it, level, blocked=blocked(it), approved=approved(it), p=p, topics=topics)
+        ours = it["source"] == "OURS" and family is not None and family(it)
+        d, score, reasons, strong, note = assess(it, level, blocked=blocked(it), approved=approved(it), p=p, topics=topics,
+                                                 family=ours)
         out.append({"url": it["url"], "decision": d, "score": score, "reasons": reasons, "strong": strong,
                     "near": near_line(d, strong, score), **({"note": note} if note else {})})
-    return out
+    return cap_doubtful(query, out)
+
+
+def cap_doubtful(query: str, verdicts: list[dict]) -> list[dict]:
+    """As safety.cap_doubtful: a doubtful search shows at most DOUBTFUL_SHOWN items at once (highest score
+    first; what a parent approved isn't counted); the rest are hidden quietly."""
+    from .safety import DOUBTFUL_SHOWN
+    if not (query and kidsafe.soft_word(query)):
+        return verdicts
+    shown = [i for i, v in enumerate(verdicts)
+             if v["decision"] in (SHOW, NOTE) and "a parent approved it" not in v.get("reasons", [])]
+    keep = set(sorted(shown, key=lambda i: (-verdicts[i].get("score", 0), i))[:DOUBTFUL_SHOWN])
+    return [{**v, "decision": HIDE, "reasons": v.get("reasons", []) + [f"doubtful search: only {DOUBTFUL_SHOWN} at once"],
+             "near": False} if i in shown and i not in keep else v for i, v in enumerate(verdicts)]
 
 
 _TITLE = re.compile(r"\s+")

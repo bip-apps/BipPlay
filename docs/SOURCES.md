@@ -25,7 +25,7 @@ export switch is needed.
   (plain HTTPS, Range requests, our User-Agent); HLS for PeerTube videos without plain files. A
   source's failing file never counts against a YouTube engine's health.
 - **Search** (`UnifiedSearch`): the filter "All · YouTube · NASA · Archive · Commons · PeerTube ·
-  Podcasts" (Blender's films come with "All"). YouTube and the chosen sources are searched at once;
+  Podcasts · Ours" ("Ours" only when the family's videos are there) (Blender's films come with "All"). YouTube and the chosen sources are searched at once;
   results are merged (YouTube first, then one source result after every two YouTube ones) and each
   row says where it comes from ("NASA / JPL · NASA"). The TV searches all of them.
 - **Player**: under the title, "From <source>", the attribution line and "Licence: …" (tap: the
@@ -98,6 +98,31 @@ Suggested (optional, Library → Podcasts): NASA's Curious Universe (NASA, no ad
 NPR News Now and Planet Money (NPR; personal, non-commercial listening). TED and NPR carry sponsor
 messages: **grown-ups only**. Any other feed a user adds counts as possibly carrying ads: not for kids
 unless a parent approves it. `itunes:explicit` (show or episode) = adult flag: never for kids.
+
+## Our videos (the family's own, family only)
+
+Owner (2026-12-02): *"the public can see my server videos???"* No: each family sees only its own videos, from its
+own servers; strangers with the public app see nothing of anyone else's. Same circle rules as BipPic.
+
+- **Data path**: app → its own home server (family token + profile, `GET /ours`, `GET /ours/v/{id}`) → BipPic's server
+  over the home's private Docker network (`BIPPLAY_BIPPIC_URL`, the token shared for circle invites, header
+  `X-BipPic-Videos`; BipPic refuses any request carrying a proxy header, so it is never reachable through the tunnel,
+  Tailscale serve or a Wi-Fi proxy). The app never learns BipPic's address.
+- **What**: only the videos of BipPic's **family TV set** (never "Not on the family TV" items, automatic exclusions,
+  archived / locked items or the Private vault). Kids' profiles get BipPic's kids set (today the same curated family
+  TV set: BipPic has no kid-only rules); a kid's bedtime and daily limit apply before one plays; the kids score treats
+  them as a **trusted family source** (like a parent's approval: shown at every level, unless a parent blocked it or
+  a HARD word), and the server checks that an "OURS" item really is one of the kids set before trusting it.
+- **Playback**: pictures and video through the home server on signed, expiring links (pictures a week, video 6 h,
+  tied to the profile's audience); BipPic checks each video again. Immich's preview and playback encode, with Range.
+- **Stream only** (conservative): no Download or Share button, no offline copy, no original file; no licence line,
+  the credits say "From your family's photos". Not autoplayed after, never used to look for related videos or a
+  next episode elsewhere (the TV suggests the family's other videos).
+- **Never outside the family**: friends' keys and outside links can't call `/ours`; shared playlists keep only public
+  YouTube pages (the app leaves "Our videos" out, the server refuses them).
+- **App**: Library shelf "Our videos" (newest first, phone and TV), search by title, date or place (and whose, when
+  several share) with the filter chip **Ours**; both builds. No home server, BipPic not linked or not reachable:
+  the shelf and the chip don't appear, no error.
 
 ## Kids rules (hybrid search)
 

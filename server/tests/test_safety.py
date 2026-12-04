@@ -110,3 +110,17 @@ def test_parent_blocks_from_the_report(client, monkeypatch):
     assert items[0]["key"] == url
     c.delete("/kids/blocked", params={"key": url}, headers=AUTH)
     assert c.get("/extract", params={"url": url}, headers=kid_headers()).status_code == 200
+
+
+def test_a_doubtful_search_shows_at_most_three_quietly():
+    from bipplay_server.safety import DOUBTFUL_SHOWN, HELD, NO, OK, Verdict, cap_doubtful
+    vs = [Verdict(OK, ["no reason to doubt"]) for _ in range(5)] + [Verdict(OK, ["kid signal"]),
+          Verdict(OK, ["a parent allowed it"]), Verdict(HELD, ["new channel"])]
+    out = cap_doubtful("street fight", vs)
+    shown = [i for i, r in enumerate(out) if r.decision == OK and "a parent allowed it" not in r.reasons]
+    assert len(shown) == DOUBTFUL_SHOWN == 3
+    assert 5 in shown                                   # the kid signal goes first
+    assert out[6].decision == OK                         # a parent's approval doesn't count
+    assert out[7].decision == HELD                       # held stays held (no extra parent requests)
+    assert all(out[i].decision == NO for i in (2, 3, 4))  # the rest: hidden quietly
+    assert cap_doubtful("dinosaurs", vs) == vs           # an ordinary search: unchanged

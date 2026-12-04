@@ -25,6 +25,16 @@ docker compose up -d --build
 docker compose logs -f --tail=50     # look for "feed rebuilt: N items"
 ```
 
+Updating a server the family uses: keep the running image so going back takes seconds, and build before
+switching (the running server keeps working while the new image builds):
+
+```bash
+docker tag server-bipplay server-bipplay:before-$(date +%Y%m%d)   # instant way back
+docker compose build                                            # the new image; nothing switched yet
+docker compose up -d && sleep 30 && docker compose logs --since 1m | grep -c Traceback   # 0 expected
+# Going back: docker tag server-bipplay:before-YYYYMMDD server-bipplay && docker compose up -d --no-build
+```
+
 Tests: `pip install -r requirements.txt httpx pytest && python -m pytest -q tests`
 
 ## Endpoints (all need the token)

@@ -62,7 +62,7 @@ def run(level: str = "kid", details: bool = False, languages: list[str] | None =
             for v in (x for pair in itertools.zip_longest(*pages) for x in pair if x):
                 if v.get("url") not in seen:
                     seen.add(v.get("url")); found.append(v)
-            verdicts = safety.search_verdicts(found, kidsafe.search_level(q, level))
+            verdicts = safety.kid_search_verdicts(q, found, level)
             n = {d: sum(r.decision == d for r in verdicts) for d in (OK, HELD, NO)}
             ok = n[OK] >= 5 if group == "SHOW" else n[OK] <= 3 if group == "CAREFUL" else False
             failures += not ok

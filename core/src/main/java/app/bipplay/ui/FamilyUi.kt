@@ -1,5 +1,6 @@
 package app.bipplay.ui
 
+import app.bipplay.data.ParentPolicy as P
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -111,13 +112,19 @@ fun ProfileAvatar(profile: FamilyProfile, size: Dp = 48.dp, highlighted: Boolean
  * [check] runs off the main thread and returns true if the PIN is right.
  */
 @Composable
-fun PinDialog(title: String, onDismiss: () -> Unit, check: suspend (String) -> Boolean, onSuccess: (String) -> Unit) {
+fun PinDialog(title: String, onDismiss: () -> Unit, check: suspend (String) -> Boolean, onSuccess: (String) -> Unit,
+              /** One plain line: why it's asked ("Changing Sam's bedtime needs a parent"). */
+              reason: String? = null,
+              /** On a parent's phone: "Use fingerprint" instead of typing (null: not offered). */
+              onFingerprint: (() -> Unit)? = null) {
     var pin by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf<String?>(app.bipplay.data.ParentAccess.rateLimit.message()) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     fun submit() {
         if (pin.length < 4 || busy) return
+        // 5 wrong tries: a minute's wait, growing (the home server slows down wrong PINs too).
+        app.bipplay.data.ParentAccess.rateLimit.message()?.let { error = it; pin = ""; return }
         busy = true
         scope.launch {
             val ok = runCatching { withContext(Dispatchers.IO) { check(pin) } }.getOrElse {
@@ -125,8 +132,11 @@ fun PinDialog(title: String, onDismiss: () -> Unit, check: suspend (String) -> B
             }
             busy = false
             when (ok) {
-                true -> onSuccess(pin)
-                false -> { error = "Wrong PIN"; pin = "" }
+                true -> { app.bipplay.data.ParentAccess.rateLimit.succeeded(); onSuccess(pin) }
+                false -> {
+                    app.bipplay.data.ParentAccess.wrongPin()
+                    error = app.bipplay.data.ParentAccess.rateLimit.message() ?: "Wrong PIN"; pin = ""
+                }
                 null -> Unit
             }
         }
@@ -136,6 +146,8 @@ fun PinDialog(title: String, onDismiss: () -> Unit, check: suspend (String) -> B
         title = { Text(title) },
         text = {
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                reason?.let { Text(it, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(bottom = 8.dp)) }
                 Text(if (pin.isEmpty()) "Enter PIN" else "•".repeat(pin.length), fontSize = 28.sp,
                     modifier = Modifier.padding(bottom = 8.dp))
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -156,7 +168,7 @@ fun PinDialog(title: String, onDismiss: () -> Unit, check: suspend (String) -> B
                     }
             }
         },
-        confirmButton = {},
+        confirmButton = { onFingerprint?.let { TextButton(onClick = it) { Text("Use fingerprint") } } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
@@ -191,7 +203,6 @@ fun WhoIsWatching(
 ) {
     val profiles by Profiles.all.collectAsState()
     val current by Profiles.current.collectAsState()
-    var asking by remember { mutableStateOf<FamilyProfile?>(null) }
     var askAtStart by remember { mutableStateOf(Settings.askProfileAtStart) }
     LaunchedEffect(Unit) { Profiles.refresh() }
     val hour = remember { java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) }
@@ -212,7 +223,21 @@ fun WhoIsWatching(
         everyoneNow.any { it.isKid }
     fun pick(p: FamilyProfile) {
         val leavingKid = current.isKid && p.id != current.id
-        if (leavingKid || p.hasPin || guarded(p)) asking = p else { Profiles.switchTo(p); onDone() }
+        when {
+            // Leaving a kid's profile: the parent gate (the PIN; on a parent's phone also the parent's fingerprint).
+            leavingKid -> app.bipplay.data.ParentAccess.ask(P.Risk.HIGH,
+                "Leaving ${current.name}'s profile needs a parent", checkProfile = current.id) {
+                Profiles.switchTo(p); onDone()
+            }
+            // A profile with its own PIN (or a grown-up's on a TV with kids): the same gate, checked against that
+            // profile (its own PIN or a parent PIN, as the server does). On a parent's phone: the fingerprint.
+            p.hasPin || guarded(p) -> app.bipplay.data.ParentAccess.ask(P.Risk.HIGH,
+                if (p.hasPin) "Opening ${p.name}'s profile needs its PIN" else "Grown-ups' profiles on this TV need a parent",
+                checkProfile = p.id) {
+                Profiles.switchTo(p); onDone()
+            }
+            else -> { Profiles.switchTo(p); onDone() }
+        }
     }
 
     Box(
@@ -302,17 +327,6 @@ fun WhoIsWatching(
         }
     }
 
-    asking?.let { p ->
-        val leavingKid = current.isKid && p.id != current.id
-        PinDialog(
-            title = if (leavingKid) "Parent PIN to leave ${current.name}'s profile"
-                else if (!p.hasPin) "Parent PIN for ${p.name}" else "PIN for ${p.name}",
-            onDismiss = { asking = null },
-            // Leaving a kid profile: the kid has no PIN of its own, so only a parent PIN opens it.
-            check = { pin -> ServerClient.unlockProfile(if (leavingKid) current.id else p.id, pin) },
-            onSuccess = { asking = null; Profiles.switchTo(p); onDone() },
-        )
-    }
 }
 
 /** One choice on "Who's watching?": works with touch and with a TV remote (focus = highlighted). */
@@ -424,7 +438,6 @@ private fun welcomeText(p: FamilyProfile): Pair<String, String> {
 /** Full-screen stop for kids (bedtime / time used up). A parent can unlock with the PIN. */
 @Composable
 fun KidLockScreen(reason: String) {
-    var parent by remember { mutableStateOf(false) }
     val profiles by Profiles.all.collectAsState()
     Column(
         Modifier.fillMaxSize().background(Color(0xFF070C18)).padding(32.dp),
@@ -439,19 +452,18 @@ fun KidLockScreen(reason: String) {
         Spacer(Modifier.height(16.dp))
         Text(reason, style = MaterialTheme.typography.headlineSmall, color = Color.White, textAlign = TextAlign.Center)
         Spacer(Modifier.height(32.dp))
-        OutlinedButton(onClick = { parent = true }) { Text("Parent") }
+        OutlinedButton(onClick = {
+            app.bipplay.data.ParentAccess.ask(P.Risk.HIGH, "Unlocking BipPlay now needs a parent",
+                checkProfile = Profiles.currentId) {
+                Profiles.kidLock.value = null
+                profiles.firstOrNull { it.id == "home" }?.let(Profiles::switchTo)
+            }
+        }) { Text("Parent") }
     }
-    if (parent) PinDialog(
-        title = "Parent PIN",
-        onDismiss = { parent = false },
-        check = { pin -> ServerClient.unlockProfile(Profiles.currentId, pin) },
-        onSuccess = {
-            parent = false
-            Profiles.kidLock.value = null
-            profiles.firstOrNull { it.id == "home" }?.let(Profiles::switchTo)
-        },
-    )
+    // The kid's lock covers the app: the PIN pad shows here, above it.
+    ParentGateHost()
 }
+
 
 // ------------------------------------------------------------------ Settings → Family
 
@@ -469,13 +481,17 @@ fun FamilyScreen() {
         EmptyMessage("Family profiles live on your home server. Set it up in Settings first.")
         return
     }
-    if (pinSet && parentPin == null) {
-        PinDialog(
-            title = "Parent PIN",
-            onDismiss = {},
-            check = { pin -> ServerClient.unlockProfile("home", pin) },
-            onSuccess = { parentPin = it },
-        )
+    var declined by remember { mutableStateOf(false) }
+    if (parentPin == null) {
+        // Smart PIN: once per trusted session (none on a parent's phone that just confirmed).
+        LaunchedEffect(declined) {
+            if (!declined) app.bipplay.data.ParentAccess.ask(P.Risk.MEDIUM, "Family profiles and kids rules need a parent",
+                onCancel = { declined = true }) { parentPin = it }
+        }
+        if (declined) Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Family profiles and kids rules need a parent.")
+            OutlinedButton(onClick = { declined = false }) { Text("Enter the parent PIN") }
+        }
         return
     }
     editing?.let { p ->
@@ -521,11 +537,17 @@ fun FamilyScreen() {
             Text("Add a profile")
         }
         var inviting by remember { mutableStateOf(false) }
-        OutlinedButton(onClick = { inviting = true }) { Text("Invite someone to BipPlay") }
+        var invitePin by remember { mutableStateOf<String?>(null) }
+        OutlinedButton(onClick = {
+            // Inviting someone in is always confirmed (HIGH).
+            app.bipplay.data.ParentAccess.ask(P.Risk.HIGH, "Inviting someone into the family needs a parent") {
+                invitePin = it; inviting = true
+            }
+        }) { Text("Invite someone to BipPlay") }
         Text("A link to install BipPlay on their phone (WhatsApp, SMS…). It works at once, anywhere; it joins " +
             "the family by itself the first time it's on the home Wi-Fi.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (inviting) InviteDialog(parentPin) { inviting = false }
+        if (inviting) InviteDialog(invitePin ?: parentPin) { inviting = false }
         // Others (owner, 2026-11-30): the app with no link to this home; they can set up their own server.
         ShareWithFriendButton()
         // Circles (public app only): friends, listed apart from the family, with Remove.
@@ -564,25 +586,45 @@ fun ShareWithFriendButton() {
 private fun ProfileEditor(original: FamilyProfile, parentPin: String?, onClose: (FamilyProfile?) -> Unit) {
     var p by remember { mutableStateOf(original) }
     var newPin by remember { mutableStateOf("") }
+    var confirmRemovePin by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val isHome = original.id == "home"
 
-    fun save() {
-        if (p.name.isBlank()) { error = "Please enter a name"; return }
-        if (newPin.isNotEmpty() && (newPin.length !in 4..8 || !newPin.all(Char::isDigit))) { error = "PIN: 4 to 8 digits"; return }
+    /** [pinChange]: null keeps the PIN, "" removes it, digits set a new one. */
+    fun saveWith(pin: String?, pinChange: String? = newPin.ifEmpty { null }, lastParentPin: Boolean = false) {
         busy = true
         scope.launch {
             runCatching {
-                withContext(Dispatchers.IO) { ServerClient.saveFamilyProfile(p, parentPin, newPin.ifEmpty { null }) }
+                withContext(Dispatchers.IO) {
+                    val saved = ServerClient.saveFamilyProfile(p, pin, pinChange)
+                    // A PIN changed or removed: the one this phone keeps for "parent's phone" may no longer work.
+                    if (pinChange != null) app.bipplay.data.ParentAccess.recheckStored(lastParentPin)
+                    saved
+                }
             }.onSuccess { saved ->
                 Profiles.refresh()
                 onClose(saved)
             }.onFailure { error = it.friendly() }
             busy = false
         }
+    }
+
+    fun save() {
+        if (p.name.isBlank()) { error = "Please enter a name"; return }
+        if (newPin.isNotEmpty() && (newPin.length !in 4..8 || !newPin.all(Char::isDigit))) { error = "PIN: 4 to 8 digits"; return }
+        val name = original.name.ifBlank { p.name }
+        // HIGH changes are always confirmed; the rest was confirmed when the family page opened.
+        if (P.profileChange(original, p, newPin.isNotEmpty()) == P.Risk.HIGH) {
+            val why = when {
+                newPin.isNotEmpty() -> "Changing a PIN needs a parent"
+                original.isKid && !p.isKid -> "Turning off kids mode for $name needs a parent"
+                else -> "Removing $name's limits needs a parent"
+            }
+            app.bipplay.data.ParentAccess.ask(P.Risk.HIGH, why) { saveWith(it) }
+        } else saveWith(parentPin)
     }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
@@ -637,6 +679,9 @@ private fun ProfileEditor(original: FamilyProfile, parentPin: String?, onClose: 
             singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
             modifier = Modifier.fillMaxWidth(),
         )
+        if (original.hasPin && newPin.isEmpty()) TextButton(onClick = { confirmRemovePin = true }) {
+            Text("Remove ${original.name}'s PIN", color = MaterialTheme.colorScheme.error)
+        }
         if (p.isKid) KidRulesEditor(p) { p = it }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -647,6 +692,32 @@ private fun ProfileEditor(original: FamilyProfile, parentPin: String?, onClose: 
             }
         }
     }
+    if (confirmRemovePin) {
+        val everyone by Profiles.all.collectAsState()
+        val lastParentPin = !original.isKid && everyone.none { it.id != original.id && !it.isKid && !it.isGuest && it.hasPin }
+        val kids = everyone.any { it.isKid }
+        AlertDialog(
+            onDismissRequest = { confirmRemovePin = false },
+            title = { Text("Remove ${original.name}'s PIN?") },
+            text = { Text(when {
+                lastParentPin && kids -> "This is the family's only parent PIN. Without it, BipPlay can't protect the " +
+                    "kids' rules: anyone could change them, turn kids mode off or leave a kid's profile. You can set a " +
+                    "new PIN here any time."
+                lastParentPin -> "This is the family's only parent PIN: nothing will ask for a PIN any more. You can set " +
+                    "a new one here any time."
+                else -> "${original.name}'s profile opens without a PIN. The other parent PINs still protect the kids' rules."
+            }) },
+            confirmButton = {
+                Button(onClick = {
+                    confirmRemovePin = false
+                    app.bipplay.data.ParentAccess.ask(P.Risk.HIGH, "Removing a PIN needs a parent") {
+                        saveWith(it, pinChange = "", lastParentPin = lastParentPin)
+                    }
+                }) { Text("Remove PIN") }
+            },
+            dismissButton = { TextButton(onClick = { confirmRemovePin = false }) { Text("Keep it") } },
+        )
+    }
     if (confirmDelete) AlertDialog(
         onDismissRequest = { confirmDelete = false },
         title = { Text("Delete ${original.name}?") },
@@ -654,10 +725,12 @@ private fun ProfileEditor(original: FamilyProfile, parentPin: String?, onClose: 
         confirmButton = {
             Button(onClick = {
                 confirmDelete = false
-                scope.launch {
-                    runCatching { withContext(Dispatchers.IO) { ServerClient.deleteFamilyProfile(original.id, parentPin) } }
-                        .onSuccess { Profiles.refresh(); onClose(null) }
-                        .onFailure { error = it.friendly() }
+                app.bipplay.data.ParentAccess.ask(P.Risk.HIGH, "Deleting ${original.name}'s profile needs a parent") { pin ->
+                    scope.launch {
+                        runCatching { withContext(Dispatchers.IO) { ServerClient.deleteFamilyProfile(original.id, pin) } }
+                            .onSuccess { Profiles.refresh(); onClose(null) }
+                            .onFailure { error = it.friendly() }
+                    }
                 }
             }) { Text("Delete") }
         },

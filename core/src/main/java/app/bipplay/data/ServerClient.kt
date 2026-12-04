@@ -126,6 +126,19 @@ object ServerClient {
         return json.toResolved(url)
     }
 
+    /** "Our videos" (the family's own videos, through this server only): GET /ours or /ours/v/{id}. */
+    fun ours(path: String): JSONObject {
+        require(path == "/ours" || path.startsWith("/ours/v/")) { "not an Our videos path" }
+        return execute(request(path))
+    }
+
+    /** The home server's https://host[:port] (the origin of its own pages and links), or null. */
+    fun origin(): String? {
+        if (!Settings.serverConfigured) return null
+        val u = runCatching { Settings.serverUrl.toHttpUrl() }.getOrNull()?.takeIf { it.isHttps } ?: return null
+        return "https://${u.host}" + (if (u.port != 443) ":${u.port}" else "")
+    }
+
     /** Current YouTube app versions from yt-dlp, for the BipPlay engine. */
     fun clients(): JSONObject = execute(request("/clients"))
 
@@ -498,7 +511,7 @@ object ServerClient {
 
     fun pairCode(parentPin: String?): PairCode {
         val b = request("/pair/code").post(ByteArray(0).toRequestBody(null))
-        parentPin?.let { b.header("X-BipPlay-Parent-Pin", it) }
+        parentPin?.takeIf { p -> p.isNotEmpty() }?.let { b.header("X-BipPlay-Parent-Pin", it) }
         val json = execute(b)
         return PairCode(json.getString("code"), json.optString("lan").takeIf { Pairing.isPrivateIpv4(it) })
     }
@@ -510,7 +523,7 @@ object ServerClient {
     /** Fill the home cache now instead of waiting for the night. */
     fun prefetchRun(parentPin: String? = null): Boolean {
         val b = request("/prefetch/run").post(ByteArray(0).toRequestBody(null))
-        parentPin?.let { b.header("X-BipPlay-Parent-Pin", it) }
+        parentPin?.takeIf { p -> p.isNotEmpty() }?.let { b.header("X-BipPlay-Parent-Pin", it) }
         return execute(b).optBoolean("started")
     }
 
@@ -685,13 +698,13 @@ object ServerClient {
         if (newPin != null) json.put("pin", newPin)
         val body = json.toString().toRequestBody("application/json".toMediaType())
         val builder = request("/profiles").post(body)
-        parentPin?.let { builder.header("X-BipPlay-Parent-Pin", it) }
+        parentPin?.takeIf { p -> p.isNotEmpty() }?.let { builder.header("X-BipPlay-Parent-Pin", it) }
         return FamilyProfile.fromJson(execute(builder))
     }
 
     fun deleteFamilyProfile(id: String, parentPin: String?) {
         val builder = request("/profiles/$id").delete()
-        parentPin?.let { builder.header("X-BipPlay-Parent-Pin", it) }
+        parentPin?.takeIf { p -> p.isNotEmpty() }?.let { builder.header("X-BipPlay-Parent-Pin", it) }
         execute(builder)
     }
 

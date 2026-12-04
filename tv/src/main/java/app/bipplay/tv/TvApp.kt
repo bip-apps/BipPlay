@@ -110,6 +110,7 @@ import app.bipplay.data.ResultItem
 import app.bipplay.data.SubscriptionStore
 import app.bipplay.data.VideoItem
 import app.bipplay.data.Settings
+import app.bipplay.data.SearchHistoryStore
 import app.bipplay.data.ServerClient
 import app.bipplay.data.YouTube
 import app.bipplay.data.withoutShortsIfHidden
@@ -154,6 +155,8 @@ fun TvApp() {
         KidLockScreen(reason)
         return
     }
+    // The parent PIN when something parental asks for it (a TV is shared: always the PIN, no session).
+    app.bipplay.ui.ParentGateHost()
     // Bip says hello when the TV opens BipPlay (once a day: good morning…; later: "continue your video?").
     val history by HistoryStore.history.collectAsState()
     LaunchedEffect(picking, me.id) {
@@ -556,27 +559,39 @@ private fun TvSearch(play: (String) -> Unit, onMenu: () -> Unit) {
     // Each profile's searches are its own (a Guest's are never kept). Before 0.13 one list was
     // shared by everyone on the TV: it is dropped, since nobody knows whose searches it holds.
     val profileName = Profiles.current.value.name
-    val keepSearches = Settings.keepHistory && !Profiles.isGuest
+    val keepSearches = Settings.keepHistory && SearchHistoryStore.saving
     val historyKey = "queries-" + Profiles.currentId
     val searchPrefs = remember {
         context.getSharedPreferences("tv-search-history", 0).also { it.edit().remove("queries").apply() }
     }
-    var recent by remember { mutableStateOf(if (keepSearches) runCatching {
-        val arr = org.json.JSONArray(searchPrefs.getString(historyKey, "[]"))
-        (0 until arr.length()).map { arr.getString(it) }
-    }.getOrDefault(emptyList()) else emptyList()) }
+    // Searches before 0.23 were in the TV's own list: moved once into the profile's search history.
+    LaunchedEffect(Unit) {
+        searchPrefs.getString(historyKey, null)?.let { json ->
+            runCatching { val arr = org.json.JSONArray(json); (0 until arr.length()).map { arr.getString(it) } }
+                .onSuccess { SearchHistoryStore.importOlder(it) }
+            searchPrefs.edit().remove(historyKey).apply()
+        }
+    }
+    val savedSearches by SearchHistoryStore.entries.collectAsState()
+    val recent = savedSearches.map { it.query }
     var historyMessage by remember { mutableStateOf<String?>(null) }
     var confirmClear by remember { mutableStateOf(false) }
     var newest by memory.newest
     LaunchedEffect(Unit) {
+        // The home server's list for this profile (other TVs), as before: added to this TV's.
         if (keepSearches && Settings.serverConfigured) {
             runCatching { withContext(Dispatchers.IO) { ServerClient.searchHistory() } }
-                .onSuccess {
-                    recent = it
-                    searchPrefs.edit().putString(historyKey, org.json.JSONArray(it).toString()).apply()
-                }
+                .onSuccess { SearchHistoryStore.importOlder(it) }
         }
     }
+    // Voice search with the remote's microphone (when the TV has a speech recogniser).
+    val voiceAvailable = remember { app.bipplay.ui.LocalSearch.voiceAvailable(context) }
+    var voiceText by remember { mutableStateOf<String?>(null) }
+    val voice = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == android.app.Activity.RESULT_OK) voiceText = app.bipplay.ui.LocalSearch.voiceResult(result.data)
+    }
+    fun listen() { if (voiceAvailable) runCatching { voice.launch(app.bipplay.ui.LocalSearch.voiceIntent()) } }
     var searchJob by remember { mutableStateOf<Job?>(null) }
     val keyboard = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
@@ -599,22 +614,11 @@ private fun TvSearch(play: (String) -> Unit, onMenu: () -> Unit) {
             suggestions = if (Profiles.isKid) (recent.take(8) + kidIdeas()).distinctBy { it.lowercase() } else recent.take(100)
             return@LaunchedEffect
         }
-        val local = (recent + InterestStore.state.value.custom)
-            .filter { it.contains(typed, ignoreCase = true) && !it.equals(typed, ignoreCase = true) }
-        suggestions = local.distinctBy { it.lowercase() }.take(6)
-        delay(300)
-        val online = try {
-            if (Settings.serverConfigured) withContext(Dispatchers.IO) { ServerClient.suggestions(typed) }
-            else YouTube.suggestions(typed)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            emptyList()
-        }
-        if (query.trim() == typed && suggestionsVisible) {
-            suggestions = (local + online).filter { it.isNotBlank() }
-                .distinctBy { it.lowercase() }.take(6)
-        }
+        // This TV's own lists only: nothing is sent while typing (owner, 2026-12-03).
+        val mine = app.bipplay.data.SearchSuggest.suggest(typed, recent, limit = 6).map { it.text }
+        val interests = InterestStore.state.value.custom
+            .filter { app.bipplay.data.SearchSuggest.matchOf(it, typed) != null && !it.equals(typed, ignoreCase = true) }
+        suggestions = (mine + interests).distinctBy { it.lowercase() }.take(6)
     }
 
     fun run(requested: String = query) {
@@ -628,8 +632,7 @@ private fun TvSearch(play: (String) -> Unit, onMenu: () -> Unit) {
         suggestions = emptyList()
         query = searched
         if (keepSearches) {
-            recent = (listOf(searched) + recent).distinctBy { it.lowercase() }.take(100)
-            searchPrefs.edit().putString(historyKey, org.json.JSONArray(recent).toString()).apply()
+            SearchHistoryStore.record(searched)
             scope.launch(Dispatchers.IO) { runCatching { if (Settings.serverConfigured) ServerClient.recordSearch(searched) } }
         }
         searchJob?.cancel()
@@ -675,15 +678,18 @@ private fun TvSearch(play: (String) -> Unit, onMenu: () -> Unit) {
         confirmButton = {
             Button(onClick = {
                 confirmClear = false
-                scope.launch {
-                    val cleared = runCatching {
-                        if (Settings.serverConfigured) withContext(Dispatchers.IO) { ServerClient.clearSearchHistory() }
+                // A kid's searches: only a parent clears them (the PIN, always, on a TV).
+                app.bipplay.data.ParentAccess.ask(app.bipplay.data.ParentPolicy.Risk.MEDIUM,
+                    "Clearing $profileName's searches needs a parent") {
+                    scope.launch {
+                        val cleared = runCatching {
+                            if (Settings.serverConfigured) withContext(Dispatchers.IO) { ServerClient.clearSearchHistory() }
+                        }
+                        if (cleared.isSuccess) {
+                            SearchHistoryStore.clearAll(parentOk = true); suggestions = emptyList()
+                            historyMessage = "Search history cleared."
+                        } else historyMessage = "Could not clear server history. Please try again."
                     }
-                    if (cleared.isSuccess) {
-                        recent = emptyList(); suggestions = emptyList()
-                        searchPrefs.edit().remove(historyKey).apply()
-                        historyMessage = "Search history cleared."
-                    } else historyMessage = "Could not clear server history. Please try again."
                 }
             }) { Text("Clear search history") }
         },
@@ -692,6 +698,12 @@ private fun TvSearch(play: (String) -> Unit, onMenu: () -> Unit) {
     fun edit(value: String) {
         query = value.take(200)
         suggestionsVisible = true
+    }
+    // Spoken into the remote: search it right away.
+    LaunchedEffect(voiceText) {
+        val text = voiceText ?: return@LaunchedEffect
+        voiceText = null
+        run(text)
     }
     // Text typed on a phone: search it right away.
     LaunchedEffect(remoteText) {
@@ -713,6 +725,9 @@ private fun TvSearch(play: (String) -> Unit, onMenu: () -> Unit) {
                     val key = event.nativeKeyEvent
                     if (key.action != android.view.KeyEvent.ACTION_DOWN) false
                     else when (key.keyCode) {
+                        // The remote's microphone / search button.
+                        android.view.KeyEvent.KEYCODE_SEARCH, android.view.KeyEvent.KEYCODE_VOICE_ASSIST ->
+                            if (voiceAvailable) { listen(); true } else false
                         android.view.KeyEvent.KEYCODE_DEL -> { edit(query.dropLast(1)); true }
                         android.view.KeyEvent.KEYCODE_ENTER -> { run(); true }
                         else -> {
@@ -766,6 +781,7 @@ private fun TvSearch(play: (String) -> Unit, onMenu: () -> Unit) {
                         Text("Search")
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (voiceAvailable) Button(onClick = { listen() }, modifier = Modifier.weight(1f)) { Text("🎤 Speak") }
                         Button(onClick = { query = ""; suggestionsVisible = true }, modifier = Modifier.weight(1f)) { Text("History") }
                         Button(onClick = { confirmClear = true }, modifier = Modifier.weight(1f)) { Text("Clear") }
                         Button(onClick = {
@@ -791,7 +807,7 @@ private fun TvSearch(play: (String) -> Unit, onMenu: () -> Unit) {
                             modifier = Modifier.padding(top = 16.dp))
                     }
                     items(suggestions, key = { it }) { suggestion ->
-                        TvSearchSuggestion(suggestion, onClick = { run(suggestion) })
+                        TvSearchSuggestion(suggestion, onClick = { run(suggestion) }, typed = query)
                     }
                 }
             }
@@ -811,6 +827,7 @@ private fun TvSearch(play: (String) -> Unit, onMenu: () -> Unit) {
                 }
                 Spacer(Modifier.height(12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    if (voiceAvailable) Button(onClick = { listen() }) { Text("🎤 Speak") }
                     Button(onClick = { newest = !newest; run() }) { Text(if (newest) "Newest first" else "Most relevant") }
                     Button(onClick = { run() }, modifier = Modifier.focusRequester(searchButton)) { Text("Search") }
                     Button(onClick = { keyboard?.hide(); focusManager.clearFocus(force = true); onMenu() }) { Text("Back to menu") }
@@ -1113,7 +1130,7 @@ private fun kidIdeas(): List<String> {
 }
 
 @Composable
-private fun TvSearchSuggestion(label: String, onClick: () -> Unit) {
+private fun TvSearchSuggestion(label: String, onClick: () -> Unit, typed: String = "") {
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(10.dp)
     val foreground = if (focused) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
@@ -1129,7 +1146,9 @@ private fun TvSearchSuggestion(label: String, onClick: () -> Unit) {
     ) {
         Icon(Icons.Default.Search, null, tint = foreground)
         Spacer(Modifier.width(12.dp))
-        Text(label, color = foreground, style = MaterialTheme.typography.titleMedium,
+        // The typed part stands out (bold), also on the focused (highlighted) row.
+        val match = remember(label, typed) { app.bipplay.data.SearchSuggest.matchOf(label, typed)?.second }
+        Text(app.bipplay.ui.highlighted(label, match), color = foreground, style = MaterialTheme.typography.titleMedium,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
@@ -1145,18 +1164,23 @@ private fun TvLibrary(play: (String) -> Unit) {
     }
     // My playlists (made on the phone, synced through the home server): one shelf each.
     val mine by app.bipplay.data.MyPlaylistStore.playlists.collectAsState()
-    if (liked.isEmpty() && watched.isEmpty() && mine.all { it.items.isEmpty() }) {
+    // "Our videos": the family's own videos (from its photo library, through the home server), newest first.
+    val me by app.bipplay.data.Profiles.current.collectAsState()
+    var ours by remember(me.id) { mutableStateOf<List<VideoItem>>(emptyList()) }
+    LaunchedEffect(me.id) { ours = withContext(Dispatchers.IO) { app.bipplay.sources.Sources.ourVideos() } }
+    if (ours.isEmpty() && liked.isEmpty() && watched.isEmpty() && mine.all { it.items.isEmpty() }) {
         EmptyMessage("Your liked videos, playlists and history appear here.")
         return
     }
-    val used = mutableSetOf("Continue watching", "Liked videos", "History")   // shelves are keyed by title
+    val used = mutableSetOf("Our videos", "Continue watching", "Liked videos", "History")   // shelves are keyed by title
     val playlists = mine.filter { it.items.isNotEmpty() }.map { p ->
         var title = p.title
         var n = 2
         while (!used.add(title)) title = "${p.title} (${n++})"
         TvShelf(title, p.videos)
     }
-    TvShelves(listOf(continueWatching(), TvShelf("Liked videos", liked)) + playlists + TvShelf("History", watched), play)
+    TvShelves(listOf(TvShelf("Our videos", ours), continueWatching(), TvShelf("Liked videos", liked)) + playlists +
+        TvShelf("History", watched), play)
 }
 
 /**
@@ -1194,7 +1218,11 @@ private fun TvPlayer(url: String, onClose: () -> Unit, onRelated: (String) -> Un
         relatedLoading = true
         relatedError = null
         related = try {
-            val candidates = if (Settings.serverConfigured) withContext(Dispatchers.IO) {
+            // The family's own video: its suggestions are the family's other videos (its title, a place and a
+            // date, is never sent to look for related videos elsewhere).
+            val ours = app.bipplay.sources.Sources.isOurs(url)
+            val candidates = if (ours) withContext(Dispatchers.IO) { app.bipplay.sources.Sources.ourVideos() }
+            else if (Settings.serverConfigured) withContext(Dispatchers.IO) {
                 ServerClient.related(url, title, uploader)
             } else i?.related.orEmpty()
             candidates.filter { it.url != url }.distinctBy { it.url }.withoutShortsIfHidden()
@@ -1265,7 +1293,11 @@ private fun TvPlayer(url: String, onClose: () -> Unit, onRelated: (String) -> Un
             focus = relatedFocus,
             onWatchOn = { watchOn = true },
             modifier = Modifier.align(Alignment.BottomCenter),
-            credit = info?.origin?.let { "${it.attribution} · Licence: ${it.licence.name}" },
+            credit = info?.origin?.let {
+                // The family's own video: where it comes from, no licence line.
+                if (it.source == app.bipplay.sources.SourceId.OURS) it.attribution
+                else "${it.attribution} · Licence: ${it.licence.name}"
+            },
         )
         if (watchOn) TvWatchOnDialog(
             url = url,

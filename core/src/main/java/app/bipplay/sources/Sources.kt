@@ -42,12 +42,18 @@ object Sources {
         PodcastFeeds.init(appContext)
         all = buildSources({ name -> appContext.assets.open(name).bufferedReader().use { it.readText() } }) { suggested ->
             PodcastSource(suggested, PodcastFeeds::urls, PodcastFeeds::cached, PodcastFeeds::keep)
-        }
+        } + OurVideosSource(
+            fetch = app.bipplay.data.ServerClient::ours,
+            origin = app.bipplay.data.ServerClient::origin,
+            who = { app.bipplay.data.Profiles.currentId },
+        )
     }
 
     val sources: List<Source> get() = all
     fun get(id: SourceId): Source? = all.firstOrNull { it.id == id }
     val podcasts: PodcastSource? get() = get(SourceId.PODCAST) as? PodcastSource
+    /** "Our videos" (the family's own, through the home server); null before [init]. */
+    val ours: OurVideosSource? get() = get(SourceId.OURS) as? OurVideosSource
     val peertubeInstances: List<PeerTubeInstance> get() = (get(SourceId.PEERTUBE) as? PeerTubeSource)?.instances.orEmpty()
 
     /** The source that plays [url], if it isn't a YouTube link. */
@@ -128,6 +134,22 @@ object Sources {
     )
 
     fun label(source: String?): String? = SourceId.of(source)?.label
+
+    /**
+     * "Our videos" as rows, newest first: the family's own videos this profile may see (a kid: what the
+     * kids rules show, the home server deciding). Empty when there are none (no home server, no BipPic).
+     * Blocking: call off the main thread.
+     */
+    fun ourVideos(limit: Int = 60): List<VideoItem> = runCatching {
+        val all = ours?.all().orEmpty().take(limit)
+        if (all.isEmpty()) return emptyList()
+        if (app.bipplay.data.Profiles.isKid) {
+            app.bipplay.data.KidsSearch.judge(null, all, "browse").verdicts.filter { it.second.shown }.map { toVideo(it.first) }
+        } else all.map { toVideo(it) }
+    }.getOrDefault(emptyList())
+
+    /** True for an "Our videos" item page (the family's own video on the home server). */
+    fun isOurs(url: String): Boolean = ours?.owns(url) == true
 }
 
 /**

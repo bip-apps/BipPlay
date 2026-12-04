@@ -291,6 +291,9 @@ class PlaybackService : MediaSessionService() {
     /** Queue ran out: the next episode of a series first (home server), else a related video. */
     private fun autoplayNext() {
         val current = queue.getOrNull(queueIndex) ?: return
+        // The family's own videos ("Our videos"): nothing starts by itself after one, and its title (a place
+        // and a date) is never sent to look for a next episode or related videos.
+        if (app.bipplay.sources.Sources.isOurs(current.mediaId)) return
         val r = Resolver.cached(current.mediaId)
         val title = current.mediaMetadata.title?.toString() ?: r?.title
         if (title == null || !Settings.serverConfigured) return autoplayRelated()

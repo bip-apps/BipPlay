@@ -21,7 +21,24 @@ import org.schabi.newpipe.extractor.localization.ContentCountry
 import org.schabi.newpipe.extractor.localization.Localization
 import java.util.Locale
 
-class App : Application() {
+class App : Application(), coil3.SingletonImageLoader.Factory {
+
+    /**
+     * Pictures on the home server ("Our videos") load through the server's own client, like every other
+     * server call: a TV on the home Wi-Fi reaches it through the home address. Everything else as before.
+     */
+    override fun newImageLoader(context: android.content.Context): coil3.ImageLoader {
+        val plain by lazy { okhttp3.OkHttpClient() }
+        val calls = object : okhttp3.Call.Factory {
+            override fun newCall(request: okhttp3.Request): okhttp3.Call =
+                if (app.bipplay.data.ServerClient.isServerUrl(request.url.toString()))
+                    app.bipplay.data.ServerClient.mediaClient.newCall(request)
+                else plain.newCall(request)
+        }
+        return coil3.ImageLoader.Builder(context)
+            .components { add(coil3.network.okhttp.OkHttpNetworkFetcherFactory(callFactory = { calls })) }
+            .build()
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -50,6 +67,9 @@ class App : Application() {
         InterestStore.init(this)
         LikeStore.init(this)
         app.bipplay.data.MyPlaylistStore.init(this)
+        app.bipplay.data.SearchHistoryStore.init(this) // on this device only, never synced
+        app.bipplay.data.NavMemory.init(this)          // where you were (after the crash guard)
+        app.bipplay.data.ParentAccess.init(this)       // smart parent PIN: trusted session, parent's phone
         SyncManager.init()
         app.bipplay.data.RemoteLink.init(this)
         DownloadManager.init(this)

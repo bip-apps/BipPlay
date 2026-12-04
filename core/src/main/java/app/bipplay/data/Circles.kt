@@ -40,7 +40,8 @@ object Circles {
 
     /** A playlist's videos as sent to the server: only the public video page, its title and its duration. */
     fun itemsJson(videos: List<VideoItem>): JSONArray = JSONArray().apply {
-        videos.forEach { put(JSONObject().put("url", it.url).put("title", it.title.take(100)).put("durationSec", it.durationSec)) }
+        // The family's own videos ("Our videos") never leave the family (the server refuses them too).
+        videos.filterNot { it.source == "OURS" || app.bipplay.sources.OurVideosParser.PATH in it.url }.forEach { put(JSONObject().put("url", it.url).put("title", it.title.take(100)).put("durationSec", it.durationSec)) }
     }
 }
 

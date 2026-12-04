@@ -1,6 +1,11 @@
 package app.bipplay.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.ui.draw.clip
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -55,11 +60,23 @@ fun LibraryScreen(
     openPodcasts: () -> Unit = {},
 ) {
     val history by HistoryStore.history.collectAsState()
-    var confirmClear by remember { mutableStateOf(false) }
-    var removeUrl by remember { mutableStateOf<String?>(null) }
+    val snackbar = remember { androidx.compose.material3.SnackbarHostState() }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    // Removing is undone with one tap (no "Are you sure?" dialogs, owner 2026-12-03).
+    fun removeWithUndo(urls: Collection<String>?, message: String) {
+        val saved = HistoryStore.snapshot(urls)
+        if (saved.isEmpty()) return
+        if (urls == null) HistoryStore.clear() else urls.forEach(HistoryStore::remove)
+        scope.launch {
+            snackbar.currentSnackbarData?.dismiss()
+            if (snackbar.showSnackbar(message, actionLabel = "Undo", duration = androidx.compose.material3.SnackbarDuration.Long) ==
+                androidx.compose.material3.SnackbarResult.ActionPerformed) HistoryStore.restore(saved)
+        }
+    }
 
     val me by app.bipplay.data.Profiles.current.collectAsState()
-    LazyColumn(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize()) {
+    LazyColumn(Modifier.fillMaxSize(), state = rememberRememberedListState("library")) {
         item {
             // Who is using this phone (each profile has its own likes, history, For you).
             Row(
@@ -75,6 +92,10 @@ fun LibraryScreen(
                 }
             }
             HorizontalDivider()
+            // Continue watching: started, not finished (positions are kept per profile).
+            ContinueWatchingShelf(history, openVideo)
+            // The family's own videos (from its photo library), when the home server has them.
+            OurVideosShelf(openVideo)
             LinkRow(Icons.Default.Download, "Downloads", openDownloads)
             LinkRow(Icons.Default.ThumbUp, "Liked videos", openLiked)
             LinkRow(Icons.Default.Headphones, "Podcasts", openPodcasts)
@@ -93,7 +114,7 @@ fun LibraryScreen(
             Row(Modifier.padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("History", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 if (history.isNotEmpty()) {
-                    TextButton(onClick = { confirmClear = true }) { Text("Clear") }
+                    TextButton(onClick = { removeWithUndo(null, "Watch history cleared") }) { Text("Clear") }
                 }
             }
         }
@@ -110,38 +131,45 @@ fun LibraryScreen(
             VideoRowWithMenu(
                 VideoItem(h.url, h.title, h.uploader, null, h.thumbnail, h.durationMs / 1000, -1, null, null),
                 onClick = { openVideo(h.url) },
-                extra = listOf("Remove from history" to { removeUrl = h.url }),
+                extra = listOf("Remove from history" to { removeWithUndo(listOf(h.url), "Removed from history") }),
                 progress = if (h.durationMs > 0) (h.positionMs.toFloat() / h.durationMs).coerceIn(0f, 1f) else null,
             )
         }
     }
 
-    if (confirmClear) {
-        AlertDialog(
-            onDismissRequest = { confirmClear = false },
-            title = { Text("Clear watch history?") },
-            text = { Text("This also clears resume positions (on all synced devices).") },
-            confirmButton = {
-                TextButton(onClick = {
-                    HistoryStore.clear()
-                    confirmClear = false
-                }) { Text("Clear") }
-            },
-            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Cancel") } },
-        )
+    androidx.compose.material3.SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
     }
-    removeUrl?.let { url ->
-        AlertDialog(
-            onDismissRequest = { removeUrl = null },
-            title = { Text("Remove from history?") },
-            confirmButton = {
-                TextButton(onClick = {
-                    HistoryStore.remove(url)
-                    removeUrl = null
-                }) { Text("Remove") }
-            },
-            dismissButton = { TextButton(onClick = { removeUrl = null }) { Text("Cancel") } },
-        )
+}
+
+/** "Continue watching": videos started and not finished, newest first; a tap continues where it stopped. */
+@Composable
+private fun ContinueWatchingShelf(history: List<app.bipplay.data.HistoryEntry>, openVideo: (String) -> Unit) {
+    val shelf = remember(history) { app.bipplay.data.ResumeRules.shelf(history) }
+    if (shelf.isEmpty()) return
+    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+        Text("Continue watching", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 16.dp))
+        androidx.compose.foundation.lazy.LazyRow(
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
+        ) {
+            items(shelf, key = { it.url }) { h ->
+                Column(Modifier.width(180.dp).clickable { openVideo(h.url) }) {
+                    Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainer)) {
+                        coil3.compose.AsyncImage(h.thumbnail, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize())
+                        if (h.durationMs > 0) androidx.compose.material3.LinearProgressIndicator(
+                            progress = { (h.positionMs.toFloat() / h.durationMs).coerceIn(0f, 1f) },
+                            modifier = Modifier.fillMaxWidth().align(Alignment.BottomCenter),
+                        )
+                    }
+                    Text(h.title, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp))
+                    Text("From " + app.bipplay.data.ResumeRules.clock(h.positionMs),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
     }
 }
 

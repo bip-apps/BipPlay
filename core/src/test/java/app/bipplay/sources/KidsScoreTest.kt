@@ -36,6 +36,13 @@ class KidsScoreTest {
         KidLevel.entries.forEach { assertEquals(KidDecision.SHOW, d(nasa, it), it.id) }
     }
 
+    @Test fun ourVideosAreATrustedFamilySource() {
+        val ours = c(title = "Algiers · 14 July 2026", source = "OURS", trust = 100, channel = "Your family")
+        KidLevel.entries.forEach { assertEquals(KidDecision.SHOW, d(ours, it), it.id) }
+        // A parent's block still hides one.
+        assertEquals(KidDecision.HIDE, d(ours, KidLevel.OLDER, FamilySignals(blocked = setOf(ours.url))))
+    }
+
     @Test fun thresholdsPerLevel() {
         // An unknown channel with a decent source trust and no reason to doubt it.
         val unknown = c(trust = 60)
@@ -139,5 +146,13 @@ class KidsScoreTest {
             UnifiedSearch.merge(listOf("y1", "y2", "y3", "y4"), listOf("s1", "s2", "s3")))
         assertEquals(listOf("s1"), UnifiedSearch.merge(emptyList(), listOf("s1")))
         assertEquals(listOf(1, 3, 2), Sources.interleave(listOf(listOf(1, 2), listOf(3))))
+    }
+
+    @Test fun aDoubtfulSearchShowsAtMostThree() {
+        val v = (0 until 5).map { KidVerdict(KidDecision.SHOW, 60 + it, emptyList()) } +
+            KidVerdict(KidDecision.SHOW, 100, listOf("a parent approved it"))
+        val out = KidsScore.capDoubtful("zombie", v, words) { it == 5 }
+        assertEquals(listOf(2, 3, 4, 5), out.indices.filter { out[it].decision == KidDecision.SHOW })
+        assertEquals(v, KidsScore.capDoubtful("volcanoes", v, words))
     }
 }

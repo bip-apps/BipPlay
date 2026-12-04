@@ -151,3 +151,12 @@ def test_youtube_and_sources_answers_make_one_search_entry(client):
     log = main.kid_searches.of("yanis", 0)
     assert len(log) == 1
     assert log[0]["shown"] == 13 and log[0]["outcome"] == "near" and log[0]["near"] == ["T-rex fight"]
+
+
+def test_a_doubtful_sources_search_shows_at_most_three():
+    vs = [{"url": f"u{i}", "decision": ss.SHOW, "score": 60 + i, "reasons": []} for i in range(5)]
+    vs.append({"url": "fam", "decision": ss.SHOW, "score": 100, "reasons": ["a parent approved it"]})
+    out = ss.cap_doubtful("zombie", vs)
+    assert [v["url"] for v in out if v["decision"] == ss.SHOW] == ["u2", "u3", "u4", "fam"]
+    assert all(v["decision"] == ss.HIDE for v in out[:2])
+    assert ss.cap_doubtful("volcanoes", vs) == vs

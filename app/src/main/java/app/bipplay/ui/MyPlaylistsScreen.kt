@@ -32,6 +32,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -110,6 +111,9 @@ fun MyPlaylistScreen(id: String, openVideo: (String) -> Unit, onGone: () -> Unit
         return
     }
     val videos = p.videos
+    val snackbar = remember { androidx.compose.material3.SnackbarHostState() }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
     LazyColumn(Modifier.fillMaxSize()) {
         item {
             Column(Modifier.padding(12.dp)) {
@@ -148,10 +152,21 @@ fun MyPlaylistScreen(id: String, openVideo: (String) -> Unit, onGone: () -> Unit
                     if (index > 0) add("Move up" to { MyPlaylistStore.move(id, index, index - 1) })
                     if (index < last) add("Move down" to { MyPlaylistStore.move(id, index, index + 1) })
                     if (index < last) add("Move to bottom" to { MyPlaylistStore.move(id, index, last) })
-                    add("Remove from playlist" to { MyPlaylistStore.remove(id, video.url) })
+                    add("Remove from playlist" to {
+                        // Removed at once, with Undo (no dialog).
+                        MyPlaylistStore.remove(id, video.url)
+                        scope.launch {
+                            snackbar.currentSnackbarData?.dismiss()
+                            if (snackbar.showSnackbar("Removed from ${p.title}", actionLabel = "Undo",
+                                    duration = androidx.compose.material3.SnackbarDuration.Long) ==
+                                androidx.compose.material3.SnackbarResult.ActionPerformed) MyPlaylistStore.restore(id, video.url)
+                        }
+                    })
                 },
             )
         }
+    }
+    androidx.compose.material3.SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
     }
     if (renaming) PlaylistNameDialog("Rename playlist", p.title, "Rename", onDismiss = { renaming = false }) { name ->
         MyPlaylistStore.rename(id, name)

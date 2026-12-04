@@ -32,6 +32,8 @@ Endpoints (all require ``Authorization: Bearer <BIPPLAY_TOKEN>``):
   GET  /invites/page/{code}[/app]   for the public family page only (BIPPLAY_INVITE_PAGE_TOKEN)
   POST /invites/internal  the BipPic server makes the video half of a circle invite (same token, private
                         network only: refused when it came through any proxy)
+  GET  /ours, /ours/v/{id}  "Our videos": the family's own videos from BipPic (family token; kids get the kids
+                        set); /ours/picture|media/{id} signed, expiring links (ours.py, BIPPLAY_BIPPIC_URL)
   Circles (public apps only, BIPPLAY_CIRCLES=1; absent otherwise): GET /circles, /circles/friends...,
                         /circles/links, /circles/shares, /circles/stop-all (family token); POST
                         /circles/friends/join and /friend/... (a friend's own key); /s/<token> (public link page)
@@ -74,6 +76,7 @@ from .prefetch import enabled_from_env as prefetch_enabled_from_env
 from .pairing import PAGE as PAIR_PAGE, PairingCodes, pretty as pretty_code
 from .invites import Invites, app_link as invite_app_link, circle_code, fingerprint as tls_fingerprint
 from .invites import pin_applies
+from .ours import BipPicLink, is_ours, ours_router
 from .report import household_report
 from .ml import Embedder
 from .recommend import FeedService, JsonFile
@@ -747,6 +750,13 @@ def extract(url: str, maxHeight: int = 0, who_=Depends(who)):
 _held_info: dict[str, dict] = {}
 
 
+# --------------------------------------------------------------------------- "Our videos" (ours.py)
+# The family's own videos from its BipPic server, over the private Docker network with the token shared
+# for circle invites. Off (nothing shown, no error) unless BIPPLAY_BIPPIC_URL is set, e.g. http://bippic:8790.
+ours_link = BipPicLink(os.environ.get("BIPPLAY_BIPPIC_URL", ""), INVITE_PAGE_TOKEN)
+app.include_router(ours_router(ours_link, TOKEN, require_token, who, _kid_gate))
+
+
 def _run(fn, *args):
     try:
         return fn(*args)
@@ -795,7 +805,7 @@ def _kid_search(profile: dict, q: str, limit: int, order: str, with_held: bool =
     mine = {v.get("url") for v in filter_for_kid(profile, found)
             if not kids_safety.blocked(v) and not kids_safety.denied_for(pid, v.get("url") or "")}
     others = [v for v in found if v.get("url") not in mine and not filter_for_kid(profile, [v])]
-    verdicts = {v.get("url"): r for v, r in zip(others, kids_safety.search_verdicts(others, kidsafe.search_level(q, level_of(profile)), pid))}
+    verdicts = {v.get("url"): r for v, r in zip(others, kids_safety.kid_search_verdicts(q, others, level_of(profile), pid))}
     shown = [v for v in found if v.get("url") in mine or (v.get("url") in verdicts and verdicts[v.get("url")].decision == OK)]
     held_all = [v for v in others if verdicts[v.get("url")].decision == HELD]
     kid_searches.add(pid, q.strip(), "doubtful" if held_all and len(held_all) >= len(shown) else "ok",
@@ -1435,7 +1445,8 @@ async def kids_check_items(request: Request, who_=Depends(who)):
         profile, level_of(profile), q, items,
         blocked=lambda it: kids_safety.blocked(it) or kids_safety.denied_for(pid, it["url"]),
         approved=lambda it: kids_safety.allowed_for(pid, it["url"]) or allowed_channel(profile, it["uploader"], it["uploaderUrl"]),
-        p_safe=kids_safety.p_safe, topics=topics)
+        p_safe=kids_safety.p_safe, topics=topics,
+        family=lambda it: is_ours(it, lambda: ours_link.videos("kid")))
     for it, v in zip(items, verdicts):
         if v["decision"] == sources_safety.HOLD:
             _held_info[it["url"]] = {"title": it["title"], "uploader": it["uploader"], "uploaderUrl": it["uploaderUrl"]}

@@ -174,7 +174,7 @@ private fun ForYouFeed(openVideo: (String) -> Unit, openInterests: () -> Unit, v
             vm.recs.isEmpty() && vm.loading -> Loading()
             vm.recs.isEmpty() && vm.error != null -> ErrorMessage(vm.error!!) { vm.refresh(key to urls, urls) }
             vm.recs.isEmpty() -> EmptyMessage("Nothing found yet. Pull down to refresh, or add more interests.")
-            else -> LazyColumn(Modifier.fillMaxSize()) {
+            else -> LazyColumn(Modifier.fillMaxSize(), state = rememberRememberedListState("feed")) {
                 item {
                     Row(
                         Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 8.dp),
@@ -578,7 +578,7 @@ private fun FollowingFeed(openVideo: (String) -> Unit, openSearch: () -> Unit, o
         if (vm.videos.isEmpty() && !vm.refreshing) {
             EmptyMessage("No videos yet. Pull down to refresh.")
         } else {
-            LazyColumn(Modifier.fillMaxSize()) {
+            LazyColumn(Modifier.fillMaxSize(), state = rememberRememberedListState("feed-latest")) {
                 item {
                     Column(Modifier.padding(horizontal = 20.dp, vertical = 14.dp)) {
                         Text("Following", style = MaterialTheme.typography.headlineSmall)
@@ -631,7 +631,7 @@ fun SubscriptionsScreen(openChannel: (String) -> Unit) {
                     "then import that file here.",
             )
         } else {
-            LazyColumn {
+            LazyColumn(state = rememberRememberedListState("subs")) {
                 items(subs, key = { it.url }) { sub ->
                     Row(
                         Modifier

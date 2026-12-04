@@ -108,15 +108,15 @@ private fun QrBox(text: String) {
     }
 }
 
-/** Asks the parent PIN once when one is set (the server checks it again), then runs [then] with it. */
+/** Sharing with friends or Others: always confirmed by a parent (HIGH; the server checks the PIN again). */
 @Composable
 private fun WithParentPin(onDismiss: () -> Unit, then: @Composable (String?) -> Unit) {
-    val pinSet by Profiles.parentPinSet.collectAsState()
     var pin by remember { mutableStateOf<String?>(null) }
-    if (pinSet && pin == null) {
-        PinDialog(title = "Parent PIN", onDismiss = onDismiss,
-            check = { p -> withContext(Dispatchers.IO) { ServerClient.unlockProfile("home", p) } }, onSuccess = { pin = it })
-    } else then(pin)
+    LaunchedEffect(Unit) {
+        app.bipplay.data.ParentAccess.ask(app.bipplay.data.ParentPolicy.Risk.HIGH,
+            "Sharing outside the family needs a parent", onCancel = onDismiss) { pin = it }
+    }
+    pin?.let { then(it.ifEmpty { null }) }
 }
 
 // ------------------------------------------------------------------ "Who can see this?" on a playlist
@@ -503,8 +503,13 @@ fun FriendsSection(parentPin: String?) {
     invites.forEach { i ->
         Text("${i.name}: invite waiting · ${CircleWords.ends(i.expiresAt, nowS())}", style = MaterialTheme.typography.bodySmall, color = muted)
     }
-    OutlinedButton(onClick = { inviting = true }) { Text("Invite a friend") }
-    if (inviting) FriendInviteDialog(parentPin) { inviting = false; load() }
+    var invitePin by remember { mutableStateOf<String?>(null) }
+    OutlinedButton(onClick = {
+        // Friends' invites: always confirmed (HIGH).
+        app.bipplay.data.ParentAccess.ask(app.bipplay.data.ParentPolicy.Risk.HIGH,
+            "Inviting a friend needs a parent") { invitePin = it; inviting = true }
+    }) { Text("Invite a friend") }
+    if (inviting) FriendInviteDialog(invitePin ?: parentPin) { inviting = false; load() }
     removing?.let { f ->
         AlertDialog(
             onDismissRequest = { removing = null },

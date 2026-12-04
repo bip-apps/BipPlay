@@ -104,6 +104,20 @@ fun BipPlayApp(pendingLink: MutableStateFlow<ExternalLink?>) {
     val fullscreen = expanded && UiFlags.fullscreen
     PlayerWindowEffect(expanded = expanded, fullscreen = fullscreen)
 
+    // Where you were: the last tab opens again after a restart (not after a crash loop, see CrashGuard).
+    var tabRestored by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (!tabRestored) {
+            tabRestored = true
+            val last = app.bipplay.data.NavMemory.tab
+            if (last != "feed" && pendingLink.value == null) nav.navigate(last) {
+                popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+                launchSingleTop = true
+            }
+        }
+    }
+    LaunchedEffect(route) { if (route in tabs.map { it.route }) app.bipplay.data.NavMemory.tab = route }
+
     LaunchedEffect(link) {
         when (val item = link) {
             is ExternalLink.Video -> UiFlags.openVideo(item.url)
@@ -200,6 +214,7 @@ fun BipPlayApp(pendingLink: MutableStateFlow<ExternalLink?>) {
                         openVideo = nav::openVideo,
                         openChannel = nav::openChannel,
                         openPlaylist = nav::openPlaylist,
+                        openMyPlaylist = { id -> nav.navigate("myplaylist?id=" + android.net.Uri.encode(id)) },
                     )
                 }
                 composable("subs") { SubscriptionsScreen(openChannel = nav::openChannel) }
@@ -323,12 +338,15 @@ fun BipPlayApp(pendingLink: MutableStateFlow<ExternalLink?>) {
         // "Hi <name>!" for a moment after picking a profile.
         WelcomeOverlay()
 
-        // Kids: bedtime / time used up covers everything until a parent unlocks.
+        // Kids: bedtime / time used up covers everything until a parent unlocks (it shows its own PIN pad).
         val kidLock by app.bipplay.data.Profiles.kidLock.collectAsState()
         kidLock?.let { reason ->
             KidLockScreen(reason)
             return@Box
         }
+
+        // The parent PIN (or fingerprint on a parent's phone), when something parental asks for it.
+        ParentGateHost()
 
         if (UiFlags.queueVisible) {
             PlaybackQueueSheet(onDismiss = { UiFlags.queueVisible = false })

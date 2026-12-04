@@ -110,6 +110,26 @@ object KidsScore {
     fun searchLevel(query: String, level: KidLevel, words: WordRules): KidLevel =
         if (words.soft(query) != null) level.stricter else level
 
+    /** A doubtful search shows at most this many results at once (as the server's DOUBTFUL_SHOWN). */
+    const val DOUBTFUL_SHOWN = 3
+
+    /**
+     * A doubtful [query]: of the [verdicts] shown, keep the [DOUBTFUL_SHOWN] best scores (what the family
+     * approved isn't counted); the rest are hidden quietly, no parent asked. Same order as given.
+     */
+    fun capDoubtful(query: String?, verdicts: List<KidVerdict>, words: WordRules,
+                    approved: (Int) -> Boolean = { false }): List<KidVerdict> {
+        if (query == null || words.soft(query) == null) return verdicts
+        val shown = verdicts.indices.filter { i ->
+            !approved(i) && verdicts[i].decision.let { it == KidDecision.SHOW || it == KidDecision.NOTE }
+        }
+        val keep = shown.sortedWith(compareBy({ -verdicts[it].score }, { it })).take(DOUBTFUL_SHOWN).toSet()
+        return verdicts.mapIndexed { i, v ->
+            if (i in shown && i !in keep) v.copy(decision = KidDecision.HIDE,
+                reasons = v.reasons + "doubtful search: only $DOUBTFUL_SHOWN at once") else v
+        }
+    }
+
     private fun key(s: String?) = s.orEmpty().trim().trimEnd('/').lowercase()
 
     private fun matches(list: Collection<Pair<String, String>>, url: String?, name: String): Boolean {
@@ -125,6 +145,13 @@ object KidsScore {
             return KidVerdict(KidDecision.HIDE, 0, listOf("a parent blocked it"), strong = true)
         }
         if (c.source.lowercase() in EXCLUDED_SOURCES) return KidVerdict(KidDecision.HIDE, 0, listOf("excluded source"), strong = true)
+        // The family's own videos ("Our videos", the family TV set BipPic already curated): a trusted family
+        // source, like a parent's approval (a parent's block above, or a clearly-not-for-kids word, still hide it).
+        if (c.source == SourceId.OURS.name) {
+            val hardWord = words.hard(listOf(c.title, c.channel, c.description).joinToString(" "))
+            return if (hardWord != null) KidVerdict(KidDecision.HIDE, 0, listOf("word: $hardWord"), strong = true)
+            else KidVerdict(KidDecision.SHOW, 100, listOf("the family's own video"))
+        }
         if (c.adult) return KidVerdict(KidDecision.HIDE, 0, listOf(c.adultReason ?: "marked adult by the source"), strong = true)
         if (c.ageLimit > 0) return KidVerdict(KidDecision.HIDE, 0, listOf("age limit"), strong = true)
 

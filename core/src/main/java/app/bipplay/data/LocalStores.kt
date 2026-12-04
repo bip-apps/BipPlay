@@ -158,7 +158,8 @@ object HistoryStore : SyncedStore("history.json") {
                     thumbnail = e.optString("thumbnail").ifBlank { null },
                     durationMs = e.optLong("durationMs"),
                     positionMs = e.optLong("positionMs"),
-                    watchedAt = e.optLong("updatedAt"),
+                    // An entry brought back with Undo keeps its place ("watchedAt"), not the time of the Undo.
+                    watchedAt = e.optLong("watchedAt", e.optLong("updatedAt")),
                 )
             }
             .sortedByDescending { it.watchedAt }
@@ -185,6 +186,7 @@ object HistoryStore : SyncedStore("history.json") {
         val copy = JSONObject(e.toString())
             .put("positionMs", positionMs)
             .put("updatedAt", now())
+        copy.remove("watchedAt")
         if (durationMs > 0) copy.put("durationMs", durationMs)
         putEntry(url, copy)
     }
@@ -193,9 +195,7 @@ object HistoryStore : SyncedStore("history.json") {
     fun resumePosition(url: String): Long {
         val e = synchronized(this) { entries[url] } ?: return 0
         if (e.optBoolean("deleted")) return 0
-        val pos = e.optLong("positionMs")
-        val dur = e.optLong("durationMs")
-        return if (pos > 10_000 && (dur <= 0 || pos < dur - 15_000)) pos else 0
+        return ResumeRules.position(e.optLong("positionMs"), e.optLong("durationMs"))
     }
 
     fun remove(url: String) {
@@ -206,6 +206,21 @@ object HistoryStore : SyncedStore("history.json") {
     fun clear() {
         val keys = synchronized(this) { entries.keys.toList() }
         keys.forEach { remove(it) }
+    }
+
+    /** What [remove] / [clear] would take away, for Undo. */
+    fun snapshot(urls: Collection<String>? = null): Map<String, JSONObject> = synchronized(this) {
+        entries.filter { (k, v) -> !v.optBoolean("deleted") && (urls == null || k in urls) }
+            .mapValues { JSONObject(it.value.toString()) }
+    }
+
+    /** Undo: the entries come back (on synced devices too) in their old place. */
+    fun restore(saved: Map<String, JSONObject>) {
+        val t = now()
+        putEntries(saved.mapValues { (_, e) ->
+            JSONObject(e.toString()).put("watchedAt", e.optLong("watchedAt", e.optLong("updatedAt")))
+                .put("deleted", false).put("updatedAt", t)
+        })
     }
 }
 
@@ -326,6 +341,14 @@ object MyPlaylistStore : SyncedStore("playlists.json") {
         val key = PlaylistOps.itemKey(id, url)
         val e = entry(key) ?: return
         putEntry(key, JSONObject(e.toString()).put("deleted", true).put("updatedAt", now()))
+    }
+
+    /** Undo of [remove]: the video comes back at its old place (while the playlist still exists). */
+    fun restore(id: String, url: String) {
+        if (get(id) == null) return
+        val key = PlaylistOps.itemKey(id, url)
+        val e = entry(key) ?: return
+        putEntry(key, JSONObject(e.toString()).put("deleted", false).put("updatedAt", now()))
     }
 
     /** Moves the video at index [from] to index [to]. */

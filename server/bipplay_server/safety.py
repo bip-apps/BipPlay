@@ -135,6 +135,21 @@ class Verdict:
         return f"{self.decision}({', '.join(self.reasons)})"
 
 
+DOUBTFUL_SHOWN = 3
+
+
+def cap_doubtful(query: str, verdicts: list[Verdict]) -> list[Verdict]:
+    """At most DOUBTFUL_SHOWN results shown at once for a doubtful search: those with a kid signal first,
+    then in search order; the rest become a quiet "no" (not "ask a parent")."""
+    from . import kidsafe
+    if not kidsafe.soft_word(query):
+        return verdicts
+    ok = [i for i, r in enumerate(verdicts) if r.decision == OK and "a parent allowed it" not in r.reasons]
+    keep = set(sorted(ok, key=lambda i: (not any("kid signal" in x for x in verdicts[i].reasons), i))[:DOUBTFUL_SHOWN])
+    return [Verdict(NO, r.reasons + [f"doubtful search: only {DOUBTFUL_SHOWN} at once"]) if i in ok and i not in keep else r
+            for i, r in enumerate(verdicts)]
+
+
 class KidsSafety:
     def __init__(self, data_dir: str, embedder=None, clip: bool = False, model_dir: Optional[str] = None,
                  positives: Optional[Callable[[], list[str]]] = None):
@@ -434,6 +449,14 @@ class KidsSafety:
         """Search results (title and channel only: thumbnails are checked before playing)."""
         p = self.p_safe([f"{v.get('title', '')} — {v.get('uploader', '')}" for v in videos])
         return [self.assess(v, level, None if p is None else float(p[i]), pid=pid) for i, v in enumerate(videos)]
+
+    def kid_search_verdicts(self, query: str, videos: list[dict], level: str = "kid", pid: str = "") -> list[Verdict]:
+        """A kid's search: a doubtful one ("war footage") is judged one level stricter, and shows at most
+        [DOUBTFUL_SHOWN] results at once (the most kid-like first); the others are hidden quietly, no parent
+        asked (owner, 2026-12-02: borderline items are hidden quietly; don't bother parents every time)."""
+        from . import kidsafe
+        verdicts = self.search_verdicts(videos, kidsafe.search_level(query, level), pid)
+        return cap_doubtful(query, verdicts)
 
     def search_filter(self, videos: list[dict], level: str = "kid", pid: str = "") -> list[dict]:
         """Videos from channels nobody approved that a kid may see right away."""
