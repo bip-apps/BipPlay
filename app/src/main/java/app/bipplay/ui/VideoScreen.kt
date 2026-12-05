@@ -27,6 +27,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.clip
+import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -289,6 +294,9 @@ fun VideoScreen(
             if (!controlsVisible) {
                 MiniProgressLine(progress, Modifier.align(Alignment.BottomCenter))
             }
+            // The last seconds: what comes next, with Play now and ×.
+            if (info != null) UpNextCard(url, info, progress, openVideo,
+                Modifier.align(Alignment.TopEnd).padding(8.dp))
         }
         if (resumeOffer && info != null) Row(
             Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.secondaryContainer)
@@ -323,173 +331,81 @@ private fun VideoDetails(
     val subscribed = subs.any { it.url == info.uploaderUrl }
     var showDescription by remember { mutableStateOf(false) }
     var showDownload by remember { mutableStateOf(false) }
-    var showQuality by remember { mutableStateOf(false) }
-    var audioOnly by remember { mutableStateOf(Settings.audioOnly) }
-    var maxHeight by remember { mutableIntStateOf(Settings.maxHeight) }
+    var showMore by remember { mutableStateOf(false) }
+    var showTvs by remember { mutableStateOf(false) }
+    var showSave by remember { mutableStateOf(false) }
+    val likes by LikeStore.likes.collectAsState()
+    val rating = likes[info.url]?.rating ?: 0
+    fun rate(value: Int) = LikeStore.rate(
+        info.url, info.title, info.uploader, info.uploaderUrl, info.thumbnail,
+        if (rating == value) 0 else value,
+    )
+    val mine by app.bipplay.data.MyPlaylistStore.playlists.collectAsState()
+    val saved = mine.any { it.contains(info.url) }
+    // The family's own videos ("Our videos"): stream only, never sent outside the family.
+    val ours = info.origin?.source == app.bipplay.sources.SourceId.OURS
+    fun share() {
+        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, info.url)
+        context.startActivity(Intent.createChooser(send, "Share"))
+    }
 
+    // Clean and useful (owner, 2026-12-04): the title, one quiet line, who made it, four big buttons.
+    // Everything else is one tap away under "More".
     LazyColumn(Modifier.fillMaxSize()) {
         item {
-            Column(Modifier.padding(12.dp)) {
-                Text(info.title, style = MaterialTheme.typography.titleMedium)
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    listOfNotNull(
-                        info.views.takeIf { it >= 0 }?.let { "${formatCount(it)} views" },
-                        info.uploadDate,
-                        info.likes.takeIf { it >= 0 }?.let { "${formatCount(it)} likes" },
-                        dislikes?.let { "${formatCount(it)} dislikes" },
-                        info.note, // e.g. "Playing via the backup engine", only when another engine stepped in
-                    ).joinToString(" • "),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp)) {
+                Text(info.title, style = MaterialTheme.typography.titleLarge, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                val meta = listOfNotNull(
+                    info.views.takeIf { it >= 0 }?.let { "${formatCount(it)} views" },
+                    info.uploadDate,
+                    info.note, // e.g. "Playing via the backup engine", only when another engine stepped in
+                ).joinToString(" · ")
+                if (meta.isNotBlank()) Text(meta, style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
             }
         }
-        // Not from YouTube: credits and licence of the item (docs/SOURCES.md).
-        info.origin?.let { origin -> item { SourceCreditBlock(origin) } }
+        // Not from YouTube: one short line (source · licence); the full credits one tap away.
+        info.origin?.let { origin -> item { SourceLine(origin) } }
         item {
             Row(
                 Modifier
                     .fillMaxWidth()
                     .clickable { if (info.origin == null) info.uploaderUrl?.let(openChannel) }
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Avatar(info.uploaderAvatar, 40)
-                Spacer(Modifier.width(10.dp))
+                Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(info.uploader, style = MaterialTheme.typography.titleSmall, maxLines = 1)
-                    if (info.uploaderSubscribers >= 0) {
-                        Text(
-                            "${formatCount(info.uploaderSubscribers)} subscribers",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                    if (info.uploaderSubscribers >= 0) Text(
+                        "${formatCount(info.uploaderSubscribers)} subscribers",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
                 val uploaderUrl = info.uploaderUrl
                 // Subscriptions are YouTube channels; a legal source's author has no YouTube feed.
                 if (uploaderUrl != null && info.origin == null) {
                     SubscribeButton(subscribed) {
-                        SubscriptionStore.toggle(
-                            Subscription(uploaderUrl, info.uploader, info.uploaderAvatar),
-                        )
+                        SubscriptionStore.toggle(Subscription(uploaderUrl, info.uploader, info.uploaderAvatar))
                     }
                 }
             }
         }
         item {
             Row(
-                Modifier
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 // Likes teach the "For you" algorithm (and sync to the home server).
-                val likes by LikeStore.likes.collectAsState()
-                val rating = likes[info.url]?.rating ?: 0
-                fun rate(value: Int) = LikeStore.rate(
-                    info.url, info.title, info.uploader, info.uploaderUrl, info.thumbnail,
-                    if (rating == value) 0 else value,
-                )
-                FilterChip(
-                    colors = activeChipColors(),
-                    selected = rating > 0,
-                    onClick = { rate(1) },
-                    label = { Text(if (rating > 0) "Liked" else "Like") },
-                    leadingIcon = { Icon(Icons.Default.ThumbUp, null) },
-                )
-                FilterChip(
-                    colors = activeChipColors(accent = DislikeRed),
-                    selected = rating < 0,
-                    onClick = { rate(-1) },
-                    label = { Text("Dislike") },
-                    leadingIcon = { Icon(Icons.Default.ThumbDown, null) },
-                )
-                FilterChip(
-                    colors = activeChipColors(),
-                    selected = audioOnly,
-                    onClick = {
-                        audioOnly = !audioOnly
-                        PlayerConnection.setAudioOnly(audioOnly)
-                    },
-                    label = { Text("Audio only") },
-                    leadingIcon = { Icon(Icons.Default.Headphones, null) },
-                )
-                Box {
-                    FilterChip(
-                        colors = activeChipColors(),
-                        selected = false,
-                        onClick = { showQuality = true },
-                        label = { Text(if (maxHeight <= 0) "Auto quality" else "${maxHeight}p max") },
-                        leadingIcon = { Icon(Icons.Default.HighQuality, null) },
-                    )
-                    DropdownMenu(expanded = showQuality, onDismissRequest = { showQuality = false }) {
-                        Settings.heightChoices.forEach { h ->
-                            DropdownMenuItem(
-                                text = { Text(if (h <= 0) "Auto (recommended)" else "${h}p") },
-                                onClick = {
-                                    showQuality = false
-                                    maxHeight = h
-                                    PlayerConnection.updateQualityCap(h)
-                                },
-                            )
-                        }
-                    }
+                BigAction(Icons.Default.ThumbUp, if (rating > 0) "Liked" else "Like", rating > 0) { rate(1) }
+                BigAction(Icons.Default.LibraryAdd, if (saved) "Saved" else "Save", saved) { showSave = true }
+                when {
+                    Settings.serverConfigured -> BigAction(Icons.Default.Cast, "TV", false) { showTvs = true }
+                    !ours -> BigAction(Icons.Default.Share, "Share", false) { share() }
                 }
-                SpeedChip()
-                SleepTimerChip()
-                // Phone -> TV handoff through the home server.
-                if (Settings.serverConfigured) {
-                    var showTvs by remember { mutableStateOf(false) }
-                    FilterChip(
-                        colors = activeChipColors(),
-                        selected = false,
-                        onClick = { showTvs = true },
-                        label = { Text("Watch on…") },
-                        leadingIcon = { Icon(Icons.Default.Cast, null) },
-                    )
-                    if (showTvs) PlayOnTvSheet(info.url, info.title, info.uploader, info.thumbnail,
-                        onDismiss = { showTvs = false })
-                }
-                // My playlists (both builds): save this video to one of the profile's own playlists.
-                run {
-                    var showSave by remember { mutableStateOf(false) }
-                    val mine by app.bipplay.data.MyPlaylistStore.playlists.collectAsState()
-                    val saved = mine.any { it.contains(info.url) }
-                    FilterChip(
-                        colors = activeChipColors(),
-                        selected = saved,
-                        onClick = { showSave = true },
-                        label = { Text(if (saved) "Saved" else "Save") },
-                        leadingIcon = { Icon(Icons.Default.LibraryAdd, null) },
-                    )
-                    if (showSave) SaveToPlaylistDialog(
-                        VideoItem(info.url, info.title, info.uploader, info.uploaderUrl, info.thumbnail, info.durationSec,
-                            info.views, null, null),
-                        onDismiss = { showSave = false },
-                    )
-                }
-                // The family's own videos ("Our videos"): stream only, never sent outside the family.
-                val ours = info.origin?.source == app.bipplay.sources.SourceId.OURS
-                if (!ours) FilterChip(
-                    colors = activeChipColors(),
-                    selected = false,
-                    onClick = { showDownload = true },
-                    label = { Text("Download") },
-                    leadingIcon = { Icon(Icons.Default.Download, null) },
-                )
-                if (!ours) FilterChip(
-                    colors = activeChipColors(),
-                    selected = false,
-                    onClick = {
-                        val send = Intent(Intent.ACTION_SEND).setType("text/plain")
-                            .putExtra(Intent.EXTRA_TEXT, info.url)
-                        context.startActivity(Intent.createChooser(send, "Share"))
-                    },
-                    label = { Text("Share") },
-                    leadingIcon = { Icon(Icons.Default.Share, null) },
-                )
+                BigAction(Icons.Default.MoreHoriz, "More", false) { showMore = true }
             }
         }
         item {
@@ -497,27 +413,159 @@ private fun VideoDetails(
             if (description.isNotBlank()) {
                 Text(
                     description,
-                    style = MaterialTheme.typography.bodySmall,
-                    maxLines = if (showDescription) Int.MAX_VALUE else 3,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = if (showDescription) Int.MAX_VALUE else 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable { showDescription = !showDescription }
-                        .padding(12.dp),
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
                 )
             }
-            HorizontalDivider()
+            HorizontalDivider(Modifier.padding(top = 4.dp))
         }
+        if (info.related.isNotEmpty()) item { HomeSectionTitle("Up next") }
         items(info.related) { video ->
-            VideoRowWithMenu(
-                video,
-                onClick = { openVideo(video.url) },
-            )
+            VideoRowWithMenu(video, onClick = { openVideo(video.url) })
         }
     }
 
+    if (showTvs) PlayOnTvSheet(info.url, info.title, info.uploader, info.thumbnail, onDismiss = { showTvs = false })
+    if (showSave) SaveToPlaylistDialog(
+        VideoItem(info.url, info.title, info.uploader, info.uploaderUrl, info.thumbnail, info.durationSec, info.views, null, null),
+        onDismiss = { showSave = false },
+    )
+    if (showMore) MoreSheet(
+        disliked = rating < 0,
+        dislikes = dislikes,
+        onDislike = { rate(-1) },
+        canDownload = !ours,
+        onDownload = { showMore = false; showDownload = true },
+        canShare = !ours,
+        onShare = { showMore = false; share() },
+        onDismiss = { showMore = false },
+    )
     if (showDownload) {
         DownloadDialog(info) { showDownload = false }
+    }
+}
+
+/** One of the four big buttons under a video: a large icon and a word, filled when it's on. */
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.BigAction(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    active: Boolean,
+    onClick: () -> Unit,
+) {
+    val bg = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh
+    val fg = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+    Column(
+        Modifier.weight(1f).heightIn(min = 64.dp)
+            .clip(MaterialTheme.shapes.large).background(bg)
+            .clickable(onClick = onClick)
+            .padding(vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(26.dp))
+        Spacer(Modifier.height(4.dp))
+        Text(label, style = MaterialTheme.typography.labelLarge, color = fg, maxLines = 1)
+    }
+}
+
+/** Free sources: "NASA · Public domain"; tap for the full credits (who made it, licence, the item's page). */
+@Composable
+private fun SourceLine(origin: app.bipplay.sources.Credit) {
+    if (origin.source == app.bipplay.sources.SourceId.OURS) { SourceCreditBlock(origin); return }
+    var open by remember { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().clickable { open = !open }.padding(horizontal = 16.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("🌍  " + FreeAndOpen.label(origin.source.label, origin.licence),
+            style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.weight(1f))
+        Text(if (open) "Hide" else "Credits", style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    if (open) SourceCreditBlock(origin, Modifier.padding(horizontal = 4.dp))
+}
+
+/** "More": the less used actions, in one calm sheet instead of a long row of chips. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun MoreSheet(
+    disliked: Boolean,
+    dislikes: Long?,
+    onDislike: () -> Unit,
+    canDownload: Boolean,
+    onDownload: () -> Unit,
+    canShare: Boolean,
+    onShare: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var audioOnly by remember { mutableStateOf(Settings.audioOnly) }
+    var maxHeight by remember { mutableIntStateOf(Settings.maxHeight) }
+    var showQuality by remember { mutableStateOf(false) }
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
+            SheetRow(Icons.Default.ThumbDown, if (disliked) "Disliked" else "Not for me",
+                dislikes?.let { "${formatCount(it)} dislikes" }, active = disliked, onClick = onDislike)
+            SheetRow(Icons.Default.Headphones, "Audio only", if (audioOnly) "On: saves data, fine with the screen off" else "Off",
+                active = audioOnly) {
+                audioOnly = !audioOnly
+                PlayerConnection.setAudioOnly(audioOnly)
+            }
+            Box {
+                SheetRow(Icons.Default.HighQuality, "Quality", if (maxHeight <= 0) "Auto" else "Up to ${maxHeight}p") {
+                    showQuality = true
+                }
+                DropdownMenu(expanded = showQuality, onDismissRequest = { showQuality = false }) {
+                    Settings.heightChoices.forEach { h ->
+                        DropdownMenuItem(
+                            text = { Text(if (h <= 0) "Auto (recommended)" else "${h}p") },
+                            onClick = {
+                                showQuality = false
+                                maxHeight = h
+                                PlayerConnection.updateQualityCap(h)
+                            },
+                        )
+                    }
+                }
+            }
+            Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SpeedChip()
+                SleepTimerChip()
+            }
+            if (canDownload) SheetRow(Icons.Default.Download, "Download", null, onClick = onDownload)
+            if (canShare) SheetRow(Icons.Default.Share, "Share", null, onClick = onShare)
+        }
+    }
+}
+
+@Composable
+private fun SheetRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    value: String?,
+    active: Boolean = false,
+    onClick: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = null,
+            tint = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.width(18.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium,
+                color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+            if (value != null) Text(value, style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 
@@ -608,4 +656,66 @@ fun Context.findActivity(): Activity? {
         c = c.baseContext
     }
     return null
+}
+
+/**
+ * "Up next" in the last seconds of a video ([app.bipplay.data.UpNext]): a small card in the corner,
+ * the next video's picture and title, "Play now" and ×. It names what will really play (queue, next episode,
+ * related), or offers it when autoplay is off. Nothing after the family's own videos.
+ */
+@Composable
+private fun UpNextCard(
+    url: String,
+    info: Resolved,
+    progress: PlaybackProgress,
+    openVideo: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val near = app.bipplay.data.UpNext.showNow(progress.position, progress.duration)
+    var closed by remember(url) { mutableStateOf(false) }
+    var pick by remember(url) { mutableStateOf<app.bipplay.data.UpNext.Pick?>(null) }
+    val queue by PlayerConnection.queue.collectAsState()
+    val ours = info.origin?.source == app.bipplay.sources.SourceId.OURS
+    LaunchedEffect(near, queue) {
+        if (!near || closed) return@LaunchedEffect
+        // The next episode is asked only with autoplay on and a home server (as the player does).
+        val episode = if (Settings.autoplay && Settings.serverConfigured && !ours) withContext(Dispatchers.IO) {
+            runCatching { app.bipplay.data.ServerClient.nextEpisode(info.title, info.uploader) }.getOrNull()
+        } else null
+        pick = app.bipplay.data.UpNext.pick(queue, info.related, Settings.autoplay, ours, episode)
+    }
+    val p = pick
+    androidx.compose.animation.AnimatedVisibility(
+        visible = near && !closed && p != null,
+        modifier = modifier,
+        enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.slideInHorizontally { it / 3 },
+        exit = androidx.compose.animation.fadeOut(),
+    ) {
+        if (p == null) return@AnimatedVisibility
+        Row(
+            Modifier.width(260.dp).clip(MaterialTheme.shapes.medium).background(Color(0xE60A1022))
+                .padding(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            coil3.compose.AsyncImage(p.video.thumbnail, null,
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                modifier = Modifier.width(80.dp).aspectRatio(16f / 9f).clip(MaterialTheme.shapes.small)
+                    .background(Color(0xFF1F2B50)))
+            Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
+                Text(if (p.playsByItself) "Up next" else "Watch next", style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary)
+                Text(p.video.title, style = MaterialTheme.typography.bodySmall, color = Color.White,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                TextButton(onClick = {
+                    closed = true
+                    PlayerConnection.play(p.video.url, p.video.title, p.video.uploader, p.video.thumbnail)
+                    openVideo(p.video.url)
+                }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+                    modifier = Modifier.height(32.dp)) { Text("Play now") }
+            }
+            IconButton(onClick = { closed = true }, modifier = Modifier.size(36.dp)) {
+                Icon(Icons.Default.Close, contentDescription = "Hide up next", tint = Color.White)
+            }
+        }
+    }
 }

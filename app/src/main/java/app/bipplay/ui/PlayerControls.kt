@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.size
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.C
 import androidx.media3.session.MediaController
@@ -84,8 +85,8 @@ fun TransportButtons(
     modifier: Modifier = Modifier,
 ) {
     Row(
-        modifier.background(Color(0xAD101B36), RoundedCornerShape(22.dp))
-            .padding(horizontal = 8.dp, vertical = 4.dp),
+        modifier.background(Color(0xAD101B36), RoundedCornerShape(40.dp))
+            .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(18.dp),
     ) {
@@ -93,8 +94,10 @@ fun TransportButtons(
         IconButton(
             enabled = controller != null,
             onClick = { PlayerConnection.previous(); onInteract() },
-        ) { Icon(Icons.Default.SkipPrevious, contentDescription = "Previous video", tint = Color.White) }
-        IconButton(onClick = {
+            modifier = Modifier.size(52.dp),
+        ) { Icon(Icons.Default.SkipPrevious, contentDescription = "Previous video", tint = Color.White, modifier = Modifier.size(32.dp)) }
+        // Play / pause: the big round one in the middle (owner, 2026-12-04: bigger, clearer buttons).
+        IconButton(modifier = Modifier.size(64.dp).background(Color(0x33FFFFFF), androidx.compose.foundation.shape.CircleShape), onClick = {
             PlayerConnection.togglePlay()
             progress.isPlaying = !progress.isPlaying
             onInteract()
@@ -103,13 +106,15 @@ fun TransportButtons(
                 if (progress.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                 contentDescription = if (progress.isPlaying) "Pause video" else "Play video",
                 tint = Color.White,
+                modifier = Modifier.size(40.dp),
             )
         }
         val queue by PlayerConnection.queue.collectAsState()
         IconButton(
             enabled = queue.dropWhile { !it.current }.size > 1,
             onClick = { PlayerConnection.next(); onInteract() },
-        ) { Icon(Icons.Default.SkipNext, contentDescription = "Next video", tint = Color.White) }
+            modifier = Modifier.size(52.dp),
+        ) { Icon(Icons.Default.SkipNext, contentDescription = "Next video", tint = Color.White, modifier = Modifier.size(32.dp)) }
     }
 }
 

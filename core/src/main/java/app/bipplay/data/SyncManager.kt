@@ -79,6 +79,12 @@ object SyncManager {
                 val reports = EngineReports.drain()
                 if (reports.length() > 0) runCatching { ServerClient.engineReport(reports, RecEvents.device) }
                     .onFailure { EngineReports.restore(reports); Log.w(TAG, "Engine report failed: ${it.message}") }
+                // A crash since last time: tell the home server once (Settings → Privacy can turn it off).
+                CrashLog.unsent()?.takeIf { Settings.sendCrashReports }?.let { report ->
+                    runCatching { ServerClient.crashReport(report, RecEvents.device) }
+                        .onSuccess { CrashLog.markSent() }
+                        .onFailure { Log.w(TAG, "Crash report failed: ${it.message}") }
+                }
                 runCatching { EngineStats.applyHousehold(ServerClient.engineHealth()) }
                 runCatching { HomeCache.apply(ServerClient.prefetchStatus()) }
                 runCatching { Profiles.refresh() }

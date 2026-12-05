@@ -69,11 +69,13 @@ private fun tourPages(): List<TourPage> {
  * last page. Shown once ([app.bipplay.data.FirstRun]); Settings can show it again.
  */
 @Composable
-fun TourScreen(onDone: () -> Unit) {
+fun TourScreen(onDone: () -> Unit, onChoose: ((TourChoice) -> Unit)? = null) {
     val pages = tourPages()
-    val pager = rememberPagerState { pages.size }
+    // After the three pages: "How will you use it?" (owner, 2026-12-04: an easy first start that leads somewhere).
+    val count = pages.size + if (onChoose != null) 1 else 0
+    val pager = rememberPagerState { count }
     val scope = rememberCoroutineScope()
-    val last = pager.currentPage == pages.lastIndex
+    val last = pager.currentPage == count - 1
     val colors = MaterialTheme.colorScheme
     BackHandler { if (pager.currentPage > 0) scope.launch { pager.animateScrollToPage(pager.currentPage - 1) } else onDone() }
     Column(Modifier.fillMaxSize().background(colors.background).safeDrawingPadding().padding(16.dp)) {
@@ -83,6 +85,10 @@ fun TourScreen(onDone: () -> Unit) {
             }
         }
         HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth()) { i ->
+            if (i >= pages.size && onChoose != null) {
+                ChoosePage(onChoose)
+                return@HorizontalPager
+            }
             val p = pages[i]
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -98,17 +104,58 @@ fun TourScreen(onDone: () -> Unit) {
             }
         }
         Row(Modifier.align(Alignment.CenterHorizontally).padding(vertical = 20.dp)
-            .clearAndSetSemantics { contentDescription = "Page ${pager.currentPage + 1} of ${pages.size}" },
+            .clearAndSetSemantics { contentDescription = "Page ${pager.currentPage + 1} of $count" },
             horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            repeat(pages.size) { i ->
+            repeat(count) { i ->
                 val on = i == pager.currentPage
                 Box(Modifier.size(if (on) 12.dp else 8.dp).clip(CircleShape)
                     .background(if (on) colors.primary else colors.outline))
             }
         }
-        Button(onClick = { if (last) onDone() else scope.launch { pager.animateScrollToPage(pager.currentPage + 1) } },
+        if (last && onChoose != null) TextButton(onClick = onDone, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+            Text("Not now, just look around", style = MaterialTheme.typography.titleMedium)
+        } else Button(onClick = { if (last) onDone() else scope.launch { pager.animateScrollToPage(pager.currentPage + 1) } },
             modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
             Text(if (last) "Done" else "Next", style = MaterialTheme.typography.titleMedium)
+        }
+    }
+}
+
+/** What the person picked on the last page of the tour. */
+enum class TourChoice { JUST_ME, JOIN_FAMILY, KIDS }
+
+/** "How will you use it?": three big, plain choices, each one going straight to the right place. */
+@Composable
+private fun ChoosePage(onChoose: (TourChoice) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically)) {
+        Text("How will you use it?", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold,
+            color = colors.onBackground, textAlign = TextAlign.Center, modifier = Modifier.semantics { heading() })
+        Text("Pick one. You can change everything later in Settings.", style = MaterialTheme.typography.bodyLarge,
+            color = colors.onSurfaceVariant, textAlign = TextAlign.Center)
+        ChoiceCard("🙂", "Just me", "Pick a few things you like: your feed starts from there.") { onChoose(TourChoice.JUST_ME) }
+        ChoiceCard("👨‍👩‍👧", "Join my family", "Scan the invite QR code from your family's home server.") { onChoose(TourChoice.JOIN_FAMILY) }
+        ChoiceCard("🧒", "For my kids", "Make a profile for each kid, with the channels you allow and a bedtime.") { onChoose(TourChoice.KIDS) }
+    }
+}
+
+@Composable
+private fun ChoiceCard(emoji: String, title: String, text: String, onClick: () -> Unit) {
+    androidx.compose.material3.Surface(
+        onClick = onClick,
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(Modifier.padding(horizontal = 18.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(56.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                contentAlignment = Alignment.Center) { Text(emoji, fontSize = 28.sp) }
+            Column(Modifier.padding(start = 16.dp).weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleLarge)
+                Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
 }

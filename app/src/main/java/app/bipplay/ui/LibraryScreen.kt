@@ -144,33 +144,8 @@ fun LibraryScreen(
 /** "Continue watching": videos started and not finished, newest first; a tap continues where it stopped. */
 @Composable
 private fun ContinueWatchingShelf(history: List<app.bipplay.data.HistoryEntry>, openVideo: (String) -> Unit) {
-    val shelf = remember(history) { app.bipplay.data.ResumeRules.shelf(history) }
-    if (shelf.isEmpty()) return
-    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-        Text("Continue watching", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 16.dp))
-        androidx.compose.foundation.lazy.LazyRow(
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
-        ) {
-            items(shelf, key = { it.url }) { h ->
-                Column(Modifier.width(180.dp).clickable { openVideo(h.url) }) {
-                    Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainer)) {
-                        coil3.compose.AsyncImage(h.thumbnail, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize())
-                        if (h.durationMs > 0) androidx.compose.material3.LinearProgressIndicator(
-                            progress = { (h.positionMs.toFloat() / h.durationMs).coerceIn(0f, 1f) },
-                            modifier = Modifier.fillMaxWidth().align(Alignment.BottomCenter),
-                        )
-                    }
-                    Text(h.title, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp))
-                    Text("From " + app.bipplay.data.ResumeRules.clock(h.positionMs),
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-        }
-    }
+    val cards = remember(history) { HomeShelf.continueCards(history, emptyList()) }
+    ContinueShelf(cards, openVideo)
 }
 
 @Composable

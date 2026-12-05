@@ -94,6 +94,10 @@ object Settings {
     var showDislikes: Boolean
         get() = bool("dislikes", false)
         set(v) = setBool("dislikes", v)
+    /** After a crash, send the saved report (versions, device, stack trace) to the family's home server once. */
+    var sendCrashReports: Boolean
+        get() = bool("send_crash_reports", true)
+        set(v) = setBool("send_crash_reports", v)
     var keepHistory: Boolean
         get() = bool("history", true)
         set(v) = setBool("history", v)

@@ -478,7 +478,16 @@ fun FamilyScreen() {
     LaunchedEffect(Unit) { Profiles.refresh() }
 
     if (!Settings.serverConfigured) {
-        EmptyMessage("Family profiles live on your home server. Set it up in Settings first.")
+        // Not a dead end (owner, 2026-12-04): say why, and offer the one step that fixes it.
+        var join by remember { mutableStateOf(false) }
+        if (join) JoinCircleDialog(onDismiss = { join = false })
+        FriendlyState("🏠", "Kids profiles need the family's home server",
+            "That's where each kid's channels, daily time and bedtime are kept, so every phone and TV follows " +
+                "the same rules. Join it with the invite QR code from the person who set it up.") {
+            androidx.compose.material3.Button(onClick = { join = true }, modifier = Modifier.fillMaxWidth()) {
+                Text("Join my family's server")
+            }
+        }
         return
     }
     var declined by remember { mutableStateOf(false) }

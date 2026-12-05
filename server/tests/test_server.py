@@ -315,3 +315,21 @@ def test_suggestions_have_their_own_rate_limit(client, monkeypatch):
         assert c.get("/suggestions", params={"q": "lo"}, headers=AUTH).status_code == 200
     # Typing did not use the playback/search budget.
     assert len(main.rate_limit.recent) == 0
+
+
+def test_crash_reports_reach_the_server_and_only_the_newest_stay(client):
+    c, main = client
+    text = "BipPlay 0.23.1 · Android 15 (API 35) · Google Pixel\nTime: x\n\njava.lang.IllegalStateException: boom\n\tat a.b(c.kt:1)"
+    r = c.post("/crash-report", headers=AUTH, json={"text": text, "device": "Kitchen TV", "app": "BipPlay TV"})
+    assert r.status_code == 200
+    got = c.get("/crash-reports", headers=AUTH).json()["reports"]
+    assert got[0]["device"] == "Kitchen TV"
+    assert got[0]["first"].startswith("BipPlay 0.23.1")
+    assert "text" not in got[0]  # the list is summary lines only
+    assert c.post("/crash-report", headers=AUTH, json={"text": "  "}).status_code == 400
+    assert c.post("/crash-report", json={"text": text}).status_code == 401
+    assert c.post("/crash-report", headers=AUTH, content=b"x" * (65 * 1024)).status_code == 413
+    for i in range(main.crashes.MAX_KEPT + 5):
+        main.crash_box.save({"text": f"crash {i}"}, "phone")
+    assert len(main.crash_box._files()) == main.crashes.MAX_KEPT
+    assert main.crash_box.recent(1)[0]["first"] == f"crash {main.crashes.MAX_KEPT + 4}"

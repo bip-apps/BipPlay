@@ -66,6 +66,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.bipplay.data.CrashLog
 import app.bipplay.data.Diagnostics
+import app.bipplay.data.Checkup.Fix as CheckFix
+import app.bipplay.data.Checkup.State as CheckState
 import app.bipplay.data.ServerClient
 import app.bipplay.data.Settings
 import app.bipplay.data.SyncManager
@@ -83,7 +85,7 @@ private enum class SettingsPage(val title: String, val icon: ImageVector) {
     PLAYBACK("Playback", Icons.Default.PlayCircle),
     SERVER("Home server & devices", Icons.Default.Router),
     ENGINES("Video engines", Icons.Default.Tune),
-    HELP("Help & about", Icons.Default.Info),
+    HELP("Help & check-up", Icons.Default.Info),
 }
 
 /** What the settings search finds: the option's name, more words people may type, and its page. */
@@ -118,8 +120,9 @@ private val SETTINGS_INDEX = listOf(
     SettingsEntry("Video engines", "engine newpipe innertube yt-dlp source", SettingsPage.ENGINES),
     SettingsEntry("Check for updates", "update version new", SettingsPage.HELP),
     SettingsEntry("Show the tour again", "tour help intro how", SettingsPage.HELP),
-    SettingsEntry("Run diagnostics", "diagnostics test problem not working", SettingsPage.HELP),
+    SettingsEntry("Check everything", "check diagnostics test problem not working broken help fix", SettingsPage.HELP),
     SettingsEntry("Crash reports", "crash bug report error", SettingsPage.HELP),
+    SettingsEntry("Send crash reports to my home server", "crash report send server problem", SettingsPage.PRIVACY),
 )
 
 private fun fold(s: String) = java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD)
@@ -139,7 +142,9 @@ private fun searchSettings(query: String, onTv: Boolean, phone: Boolean): List<S
 
 @Composable
 fun SettingsScreen(openFamily: (() -> Unit)? = null, openTour: (() -> Unit)? = null,
-                   openSharedOutside: (() -> Unit)? = null) {
+                   openSharedOutside: (() -> Unit)? = null,
+                   /** "help": open straight on Help & check-up and run Check everything (from a problem screen). */
+                   start: String? = null) {
     // Kids can't change settings (server, engines...) without a parent.
     var parentOk by remember { mutableStateOf(!app.bipplay.data.Profiles.isKid) }
     if (!parentOk) {
@@ -158,7 +163,7 @@ fun SettingsScreen(openFamily: (() -> Unit)? = null, openTour: (() -> Unit)? = n
     }
     val context = LocalContext.current
     val onTv = remember { isTelevision(context) }
-    var pageName by rememberSaveable { mutableStateOf<String?>(null) }
+    var pageName by rememberSaveable { mutableStateOf<String?>(if (start == "help") SettingsPage.HELP.name else null) }
     val page = pageName?.let { n -> SettingsPage.entries.firstOrNull { it.name == n } }
     BackHandler(enabled = page != null) { pageName = null }
 
@@ -179,7 +184,7 @@ fun SettingsScreen(openFamily: (() -> Unit)? = null, openTour: (() -> Unit)? = n
                 SettingsPage.PLAYBACK -> PlaybackPage()
                 SettingsPage.SERVER -> ServerPage()
                 SettingsPage.ENGINES -> Group(null) { VideoEnginesSection() }
-                SettingsPage.HELP -> HelpPage(openTour)
+                SettingsPage.HELP -> HelpPage(openTour, autoCheck = start == "help", openPage = { pageName = it.name })
             }
         }
     }
@@ -283,6 +288,11 @@ private fun PrivacyPage() {
         Toggle("Keep watch history", "Stored on this phone (and your server if sync is on)", Settings.keepHistory) {
             Settings.keepHistory = it
         }
+    }
+    if (Settings.serverConfigured) Group("Problems") {
+        Toggle("Send crash reports to my home server",
+            "If BipPlay closes unexpectedly: versions, device model and the error. No videos, no searches, no names.",
+            Settings.sendCrashReports) { Settings.sendCrashReports = it }
     }
     Text("SponsorBlock and dislikes (in Playback) say there what they send.",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -491,12 +501,36 @@ private fun ServerPage() {
 }
 
 @Composable
-private fun HelpPage(openTour: (() -> Unit)?) {
+private fun HelpPage(openTour: (() -> Unit)?, autoCheck: Boolean = false, openPage: (SettingsPage) -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var crash by remember { mutableStateOf(CrashLog.last()) }
     var diag by remember { mutableStateOf<List<Diagnostics.Check>>(emptyList()) }
     var diagRunning by remember { mutableStateOf(false) }
+    var checkup by remember { mutableStateOf<List<app.bipplay.data.Checkup.Item>>(emptyList()) }
+    var checking by remember { mutableStateOf(false) }
+    var showDetails by remember { mutableStateOf(false) }
+    fun runCheck() {
+        if (checking) return
+        checking = true
+        scope.launch {
+            checkup = app.bipplay.data.Checkup.run()
+            crash = CrashLog.last()
+            checking = false
+        }
+    }
+    LaunchedEffect(Unit) { if (autoCheck) runCheck() }
+    CheckEverything(checkup, checking, onRun = ::runCheck) { fix ->
+        when (fix) {
+            app.bipplay.data.Checkup.Fix.SERVER -> openPage(SettingsPage.SERVER)
+            app.bipplay.data.Checkup.Fix.ENGINES -> openPage(SettingsPage.ENGINES)
+            app.bipplay.data.Checkup.Fix.FAMILY -> openPage(SettingsPage.FAMILY)
+            app.bipplay.data.Checkup.Fix.UPDATE ->
+                scope.launch { app.bipplay.data.AppUpdate.downloadAndInstall(context) }
+            app.bipplay.data.Checkup.Fix.RETRY -> runCheck()
+            else -> {}
+        }
+    }
     Group("About") {
         // Which build this is (VERSION + build number), e.g. for "is the TV up to date?".
         Text(appVersionLabel(), style = MaterialTheme.typography.bodyLarge)
@@ -514,19 +548,23 @@ private fun HelpPage(openTour: (() -> Unit)?) {
         // Phone: the first-use tour again (three short pages on how the app works).
         if (openTour != null) OutlinedButton(onClick = openTour) { Text("Show the tour again") }
     }
-    Group("Something not working?") {
-        Text("Tests each engine (finding links and downloading), search and the feed from this device.",
+    // The engine-by-engine test stays, folded away: for whoever looks after the server.
+    Group("Technical test") {
+        TextButton(onClick = { showDetails = !showDetails }) {
+            Text(if (showDetails) "Hide the test of each engine" else "Test each engine (technical)")
+        }
+        if (showDetails) Text("Tests each engine (finding links and downloading), search and the feed from this device.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        OutlinedButton(enabled = !diagRunning, onClick = {
+        if (showDetails) OutlinedButton(enabled = !diagRunning, onClick = {
             diagRunning = true
             scope.launch {
                 diag = Diagnostics.run()
                 diagRunning = false
             }
         }) { Text(if (diagRunning) "Running…" else "Run diagnostics") }
-        diag.forEach { c ->
+        if (showDetails) diag.forEach { c ->
             Text(
-                (if (c.ok) "✓ " else "✗ ") + "${c.name}: ${c.detail}",
+                (if (c.ok) "✓ " else if (c.skipped) "– " else "✗ ") + "${c.name}: ${c.detail}",
                 style = MaterialTheme.typography.bodySmall,
                 color = if (c.ok) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error,
             )
@@ -546,7 +584,66 @@ private fun HelpPage(openTour: (() -> Unit)?) {
                 OutlinedButton(onClick = {
                     CrashLog.clear()
                     crash = null
+                    checkup = checkup.filter { it.fix != app.bipplay.data.Checkup.Fix.CRASH }
                 }) { Text("Delete") }
+            }
+        }
+    }
+}
+
+/** "Check everything": one button, then one plain line per part, green or with "Fix it". */
+@Composable
+private fun CheckEverything(
+    items: List<app.bipplay.data.Checkup.Item>,
+    running: Boolean,
+    onRun: () -> Unit,
+    onFix: (app.bipplay.data.Checkup.Fix) -> Unit,
+) {
+    Group("Something not working?") {
+        if (items.isEmpty()) Text(
+            "Checks the internet, the home server, playing videos, search, updates and the parent PIN, in a few seconds.",
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        ) else Text(
+            app.bipplay.data.Checkup.headline(items),
+            style = MaterialTheme.typography.titleMedium,
+            color = if (items.any { it.state == CheckState.PROBLEM }) MaterialTheme.colorScheme.error
+                else MaterialTheme.colorScheme.primary,
+        )
+        Button(enabled = !running, onClick = onRun, modifier = Modifier.fillMaxWidth()) {
+            if (running) {
+                androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                Spacer(Modifier.width(10.dp))
+                Text("Checking…")
+            } else Text(if (items.isEmpty()) "Check everything" else "Check again")
+        }
+        items.forEach { item ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(item.emoji, style = MaterialTheme.typography.titleLarge)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(item.title, style = MaterialTheme.typography.titleSmall)
+                    Text(item.detail, style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Spacer(Modifier.width(8.dp))
+                val fixable = item.fix != CheckFix.NONE && item.fix != CheckFix.CRASH
+                when {
+                    item.state == CheckState.OK -> Text("✓", style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.primary)
+                    fixable -> OutlinedButton(onClick = { onFix(item.fix) }) {
+                        Text(when (item.fix) {
+                            CheckFix.RETRY -> "Again"
+                            CheckFix.UPDATE -> "Install"
+                            CheckFix.SERVER -> if (item.state == CheckState.SKIPPED) "Set up" else "Fix it"
+                            else -> "Fix it"
+                        })
+                    }
+                    item.state == CheckState.SKIPPED -> Text("–", style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    else -> Text("!", style = MaterialTheme.typography.titleLarge,
+                        color = if (item.state == CheckState.PROBLEM) MaterialTheme.colorScheme.error
+                            else MaterialTheme.colorScheme.tertiary)
+                }
             }
         }
     }

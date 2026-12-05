@@ -73,6 +73,9 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -191,6 +194,25 @@ fun TvApp() {
             )
         }
     }
+    // A brand-new TV: "How will you use it?" once (never on a TV the home server set up).
+    var welcome by rememberSaveable {
+        mutableStateOf(!Settings.tourSeen && !Settings.serverConfigured && !Profiles.chosenOnThisDevice)
+    }
+    var joinFromWelcome by remember { mutableStateOf(false) }
+    if (joinFromWelcome) app.bipplay.ui.JoinCircleDialog(onDismiss = { joinFromWelcome = false })
+    if (welcome) {
+        TvWelcome { pick ->
+            Settings.tourSeen = true
+            welcome = false
+            when (pick) {
+                TvStart.JUST_ME -> section = TvSection.INTERESTS
+                TvStart.JOIN_FAMILY -> joinFromWelcome = true
+                TvStart.KIDS -> section = TvSection.FAMILY
+                null -> {}
+            }
+        }
+        return
+    }
     if (picking && everyone.size > 1) {
         WhoIsWatching(
             onDone = { picking = false; section = TvSection.FOR_YOU; playing = null },
@@ -229,6 +251,9 @@ fun TvApp() {
 
     val contentFocus = remember { FocusRequester() }
     var enterContent by remember { mutableStateOf(false) }
+    // "help" while Settings was opened by "Check everything"; back to normal once you leave Settings.
+    var settingsStart by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(section) { if (section != TvSection.SETTINGS) settingsStart = null }
     LaunchedEffect(section, enterContent) {
         if (enterContent) {
             runCatching { contentFocus.requestFocus() }
@@ -278,6 +303,10 @@ fun TvApp() {
             // Bip in the top corner (not focusable: the remote never lands on him).
             app.bipplay.ui.BipCompanion(Modifier.align(Alignment.TopEnd).padding(top = 18.dp, end = 24.dp).zIndex(2f),
                 size = 120, tv = true)
+            // "Check everything" on a problem screen: Settings → Help & check-up, checking right away.
+            androidx.compose.runtime.CompositionLocalProvider(app.bipplay.ui.LocalCheckEverything provides {
+                settingsStart = "help"; section = TvSection.SETTINGS; enterContent = true
+            }) {
             when (section) {
                 TvSection.FOR_YOU -> TvForYou(play, openInterests = { section = TvSection.INTERESTS; enterContent = true })
                 TvSection.FOLLOWING -> TvFollowing(play)
@@ -285,8 +314,11 @@ fun TvApp() {
                 TvSection.SEARCH -> androidx.compose.runtime.key(me.id) { TvSearch(play, onMenu = { firstItem.requestFocus() }) }
                 TvSection.LIBRARY -> TvLibrary(play)
                 TvSection.INTERESTS -> InterestPickerScreen(onDone = { section = TvSection.FOR_YOU; enterContent = true }, tvMode = true)
-                TvSection.SETTINGS -> SettingsScreen(openFamily = { section = TvSection.FAMILY; enterContent = true })
+                TvSection.SETTINGS -> androidx.compose.runtime.key(settingsStart) {
+                    SettingsScreen(openFamily = { section = TvSection.FAMILY; enterContent = true }, start = settingsStart)
+                }
                 TvSection.FAMILY -> FamilyScreen()
+            }
             }
         }
     }
@@ -502,10 +534,22 @@ private fun TvForYou(play: (String) -> Unit, openInterests: () -> Unit, vm: ForY
     val shelves by Recommender.moodShelves.collectAsState()
     val byUrl = recs.associateBy { it.video.url }
     val moods = shelves.map { s -> TvShelf(s.title, s.urls.mapNotNull { byUrl[it]?.video }.take(20), tracked = true) }
-    val continueShelf = TvShelf("Continue", vm.continueItems.map { it.first })
+    // Continue watching: started here (with how far), then the series autopilot's next episodes.
+    val cards = remember(history, vm.continueItems) { app.bipplay.ui.HomeShelf.continueCards(history, vm.continueItems) }
+    val continueShelf = TvShelf("Continue watching", cards.map { c ->
+        VideoItem(c.url, c.title, c.label, null, c.thumbnail, 0, -1, null, null)
+    }, cards.associate { it.url to (it.progress ?: 0f) })
+    // Free & open to watch (NASA, Blender films, Archive, Commons, PeerTube), with source and licence.
+    val me by app.bipplay.data.Profiles.current.collectAsState()
+    var free by remember(me.id) { mutableStateOf<List<app.bipplay.ui.ShelfCard>>(emptyList()) }
+    LaunchedEffect(me.id) { free = app.bipplay.ui.FreeAndOpen.cards(me.isKid, me.id) }
+    val freeShelf = TvShelf("Free & open to watch", free.map { c ->
+        VideoItem(c.url, c.title, c.label, null, c.thumbnail, 0, -1, null, null)
+    })
     TvShelves(listOf(continueShelf, TvShelf("Suggested for you", recs.take(15).map { it.video }, tracked = true, emptyMessage = "Preparing your suggestions…")) +
-        moods + listOf(watched,
-        TvShelf("Popular in your interests · last 30 days", popular.withoutShortsIfHidden(), emptyMessage = "Waiting for recent videos with verified dates and view counts.")) + byReason, play)
+        listOf(freeShelf) + moods + listOf(watched,
+        TvShelf("Popular in your interests · last 30 days", popular.withoutShortsIfHidden(), emptyMessage = "Waiting for recent videos with verified dates and view counts.")) + byReason, play,
+        header = { TvGreeting() })
 }
 
 @Composable
@@ -1318,6 +1362,80 @@ private fun TvPlayer(url: String, onClose: () -> Unit, onRelated: (String) -> Un
                 else vm.error!!,
             ) { vm.load() }
             !showRelated && info == null -> Loading()
+        }
+    }
+}
+
+/** The top of the TV Home: "Good evening, Sam", big and calm (not focusable: the remote skips it). */
+@Composable
+private fun TvGreeting() {
+    val me by app.bipplay.data.Profiles.current.collectAsState()
+    val text = remember(me.id) {
+        app.bipplay.ui.HomeShelf.greeting(
+            java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY), me.name, me.isGuest)
+    }
+    Column(Modifier.padding(start = 36.dp, end = 160.dp)) {
+        Text(text, style = MaterialTheme.typography.headlineMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+        Text(if (me.isKid) "Videos picked for you" else "Picked for you, from what you like and watch",
+            style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** What a new TV's owner picked on the welcome screen. */
+private enum class TvStart { JUST_ME, JOIN_FAMILY, KIDS }
+
+/**
+ * A brand-new TV (no home server, never set up): "How will you use it?", the same three choices as the
+ * phone's tour, as big cards picked with the remote (arrows, OK). Shown once; "Not now" carries on.
+ * The family's TVs (set up by the home server) never see it.
+ */
+@Composable
+private fun TvWelcome(onPick: (TvStart?) -> Unit) {
+    val first = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+    androidx.activity.compose.BackHandler { onPick(null) }
+    Column(
+        Modifier.fillMaxSize().padding(horizontal = 72.dp, vertical = 48.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text("Welcome to BipPlay", style = MaterialTheme.typography.headlineLarge)
+        Spacer(Modifier.height(8.dp))
+        Text("How will you use it? Pick one with the arrows and OK. You can change everything later.",
+            style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(36.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+            TvChoiceCard("🙂", "Just watch", "Pick what you like: your Home starts from there.",
+                Modifier.focusRequester(first)) { onPick(TvStart.JUST_ME) }
+            TvChoiceCard("👨‍👩‍👧", "Join my family", "Connect to the family's home server with its code.") {
+                onPick(TvStart.JOIN_FAMILY)
+            }
+            TvChoiceCard("🧒", "For my kids", "Kids profiles with the channels you allow and a bedtime.") {
+                onPick(TvStart.KIDS)
+            }
+        }
+        Spacer(Modifier.height(28.dp))
+        TextButton(onClick = { onPick(null) }) { Text("Not now, just look around") }
+    }
+}
+
+@Composable
+private fun TvChoiceCard(emoji: String, title: String, text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
+    androidx.compose.material3.Surface(
+        onClick = onClick,
+        interactionSource = source,
+        shape = MaterialTheme.shapes.extraLarge,
+        color = if (focused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainer,
+        contentColor = if (focused) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+        modifier = modifier.width(300.dp).height(260.dp)
+            .graphicsLayer { val s = if (focused) 1.06f else 1f; scaleX = s; scaleY = s },
+    ) {
+        Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(emoji, fontSize = 48.sp)
+            Text(title, style = MaterialTheme.typography.headlineSmall)
+            Text(text, style = MaterialTheme.typography.bodyLarge)
         }
     }
 }

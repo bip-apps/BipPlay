@@ -16,6 +16,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.text.style.TextAlign
+import app.bipplay.data.Friendly
+import app.bipplay.data.Profiles
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -83,6 +92,8 @@ object UiFlags {
         }
     var lastVideoUrl by mutableStateOf<String?>(null)
     var queueVisible by mutableStateOf(false)
+    /** "Who's watching?" covers the app: screens behind it must not grab the keyboard. */
+    var profilesOpen by mutableStateOf(runCatching { app.bipplay.data.Settings.askProfileAtStart }.getOrDefault(false))
     /** The activity is shown as a floating picture-in-picture window: draw only the video. */
     var inPictureInPicture by mutableStateOf(false)
     /** Actual player scaling, not a crop of its outer Compose container. */
@@ -108,41 +119,9 @@ fun activeChipColors(accent: Color = MaterialTheme.colorScheme.primary) =
 /** Red "active" for negative choices such as Dislike. */
 val DislikeRed = Color(0xFFFF6B6B)
 
-// Every role is set: Material's defaults for the missing ones (purple containers, grey tracks)
-// made switches, checkboxes and chips look almost the same ON and OFF on this navy background.
-private val colors = darkColorScheme(
-    primary = Color(0xFF4EE9FA),
-    onPrimary = OnActive, // dark text on the bright cyan (white was hard to read)
-    primaryContainer = Color(0xFF0E4A57),
-    onPrimaryContainer = Color(0xFFBDF6FD),
-    secondary = Color(0xFFAB8BFF),
-    onSecondary = Color(0xFF1E1240),
-    secondaryContainer = Color(0xFF2A5F6B), // selected chips / tabs without their own colours
-    onSecondaryContainer = Color(0xFFE6FBFE),
-    tertiary = Color(0xFFFFB86B),
-    onTertiary = Color(0xFF2E1600),
-    background = Color(0xFF0A1022),
-    onBackground = Color(0xFFE8ECF6),
-    surface = Color(0xFF0A1022),
-    onSurface = Color(0xFFE8ECF6),
-    onSurfaceVariant = Color(0xFFA9B3CC),
-    surfaceVariant = Color(0xFF243055),
-    surfaceContainerLowest = Color(0xFF070C18),
-    surfaceContainerLow = Color(0xFF111A32),
-    surfaceContainer = Color(0xFF182242),
-    surfaceContainerHigh = Color(0xFF1F2B50),
-    surfaceContainerHighest = Color(0xFF2A375F), // OFF switch track
-    outline = Color(0xFF7D89A8), // OFF switch thumb / border, checkbox border
-    outlineVariant = Color(0xFF34406A),
-    inverseSurface = Color(0xFFE8ECF6),
-    inverseOnSurface = Color(0xFF0A1022),
-    error = Color(0xFFFF6B6B),
-    onError = Color(0xFF2B0606),
-)
-
 @Composable
 fun BipPlayTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = colors, content = content)
+    BipTheme(tv = false, content = content)
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -355,32 +334,85 @@ fun Loading() {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
 }
 
+/**
+ * Opens the "Check everything" check-up (Settings → Help). The app's navigation provides it; null where
+ * it can't be opened. Never offered on a kid's profile (Settings need a parent).
+ */
+val LocalCheckEverything = staticCompositionLocalOf<(() -> Unit)?> { null }
+
+/**
+ * A problem in plain words (owner, 2026-12-04): a picture, what happened, what to do, and buttons that
+ * fix it ("Try again", "Check everything"). The technical text stays behind "Details".
+ */
 @Composable
 fun ErrorMessage(message: String, onRetry: (() -> Unit)? = null) {
-    Column(
-        Modifier
-            .fillMaxSize()
-            .padding(24.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(message, color = MaterialTheme.colorScheme.error)
-        if (onRetry != null) {
-            Spacer(Modifier.height(12.dp))
-            Button(onClick = onRetry) { Text("Retry") }
+    val p = remember(message) { Friendly.problem(message) }
+    val check = LocalCheckEverything.current?.takeIf { p.canCheck && !Profiles.isKid }
+    var details by remember(message) { mutableStateOf(false) }
+    FriendlyState(p.emoji, p.title, p.detail) {
+        if (onRetry != null) Button(onClick = onRetry, modifier = Modifier.fillMaxWidth()) { Text("Try again") }
+        if (check != null) OutlinedButton(onClick = check, modifier = Modifier.fillMaxWidth()) { Text("Check everything") }
+        val tech = p.tech
+        if (tech != null && tech != p.detail) {
+            TextButton(onClick = { details = !details }) { Text(if (details) "Hide details" else "Details") }
+            if (details) Text(
+                tech,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
         }
     }
 }
 
+/** An empty screen: a picture, a short title, and what to do next (the words after the first line). */
 @Composable
 fun EmptyMessage(message: String) {
-    Box(
-        Modifier
-            .fillMaxSize()
-            .padding(24.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val e = remember(message) { Friendly.empty(message) }
+    FriendlyState(e.emoji, e.title, e.hint)
+}
+
+/** The shared look for problems and empty screens, on phone and TV. */
+@Composable
+fun FriendlyState(
+    emoji: String,
+    title: String,
+    detail: String?,
+    actions: (@Composable ColumnScope.() -> Unit)? = null,
+) {
+    // Fades in and rises a little (gentle, ~0.3 s) instead of popping up.
+    val shown = remember { androidx.compose.animation.core.MutableTransitionState(false).apply { targetState = true } }
+    Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+        androidx.compose.animation.AnimatedVisibility(
+            visibleState = shown,
+            enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(320)) +
+                androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(320)) { it / 12 },
+        ) {
+        Column(
+            Modifier.widthIn(max = 440.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Box(
+                Modifier.size(88.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                contentAlignment = Alignment.Center,
+            ) { Text(emoji, style = MaterialTheme.typography.displaySmall) }
+            Spacer(Modifier.height(4.dp))
+            Text(title, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center)
+            if (!detail.isNullOrBlank()) Text(detail, style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+            if (actions != null) {
+                Spacer(Modifier.height(6.dp))
+                Column(
+                    Modifier.widthIn(max = 320.dp).fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    content = actions,
+                )
+            }
+        }
+        }
     }
 }
 

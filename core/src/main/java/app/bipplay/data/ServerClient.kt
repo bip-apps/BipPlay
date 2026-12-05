@@ -536,6 +536,14 @@ object ServerClient {
         execute(request("/engine-report").post(body))
     }
 
+    /** A crash report (what [CrashLog] saved), for whoever looks after the home server. */
+    fun crashReport(text: String, device: String) {
+        val app = if (RecEvents.device.contains("tv", ignoreCase = true)) "BipPlay TV" else "BipPlay"
+        val body = JSONObject().put("device", device).put("app", app).put("text", text.take(32_000)).toString()
+            .toRequestBody("application/json".toMediaType())
+        execute(request("/crash-report").post(body))
+    }
+
     /** Household engine health: per engine score / status, and the order to try them in. */
     fun engineHealth(): JSONObject = execute(request("/engine-health"))
 

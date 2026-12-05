@@ -19,7 +19,7 @@ build number: the number of commits in git. Format: [Keep a Changelog](https://k
   own flags, trust, the family's approvals) per age level; harmful searches get ideas instead of an error, and
   "Ask a parent" only when nothing safe is found.
 
-## [0.23.1] - 2026-12-04
+## [0.26.0] - 2026-12-04
 
 First public release of BipPlay, as free software under the GPL-3.0-or-later. The history of this
 repository starts here.

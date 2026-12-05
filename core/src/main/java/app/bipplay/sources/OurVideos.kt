@@ -105,6 +105,8 @@ class OurVideosSource(
 
     /** The family's videos, newest first ([fresh]: ask again now). Empty when there are none to ask. */
     fun all(fresh: Boolean = false): List<SourceItem> {
+        // A guest is a visitor: the family's own videos are for the family (owner's rule: nothing outside the family).
+        if (app.bipplay.data.Profiles.isGuest) return emptyList<SourceItem>().also { _available.value = false }
         val base = origin() ?: return emptyList<SourceItem>().also { _available.value = false }
         val key = who() + "@" + base
         cached?.let { if (!fresh && it.key == key && clock() - it.at < 60_000) return it.items }
@@ -119,6 +121,7 @@ class OurVideosSource(
     override fun featured(kids: Boolean): List<SourceItem> = all()
 
     override fun details(url: String): SourceItem? {
+        if (app.bipplay.data.Profiles.isGuest) return null
         val base = origin() ?: return null
         val vid = OurVideosParser.idOf(url, base) ?: return null
         return OurVideosParser.item(fetch(OurVideosParser.PATH + vid), base)

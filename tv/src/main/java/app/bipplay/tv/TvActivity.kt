@@ -37,9 +37,9 @@ class TvActivity : ComponentActivity() {
             }
         }
         setContent {
-            MaterialTheme(colorScheme = tvColors) {
+            app.bipplay.ui.BipTheme(tv = true) {
                 // Surface supplies the readable default text colour to every TV page.
-                Surface(color = tvColors.background, contentColor = tvColors.onBackground) {
+                Surface(color = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground) {
                     androidx.compose.foundation.layout.Box {
                         TvApp()
                         // "Hi <name>!" for a moment after "Who's watching?".
@@ -73,39 +73,3 @@ class TvActivity : ComponentActivity() {
     }
 }
 
-// Bright accents retain their colour; foregrounds are paired explicitly for readability.
-private val tvColors = darkColorScheme(
-    primary = Color(0xFF4EE9FA),
-    onPrimary = Color(0xFF071526),
-    primaryContainer = Color(0xFF164553),
-    onPrimaryContainer = Color(0xFFF5F8FF),
-    secondary = Color(0xFFC7B4FF),
-    onSecondary = Color(0xFF17102C),
-    secondaryContainer = Color(0xFF34294F),
-    onSecondaryContainer = Color(0xFFF5F8FF),
-    tertiary = Color(0xFF93E6C0),
-    onTertiary = Color(0xFF08271B),
-    tertiaryContainer = Color(0xFF183F31),
-    onTertiaryContainer = Color(0xFFF5F8FF),
-    background = Color(0xFF0A1022),
-    onBackground = Color(0xFFF5F8FF),
-    surface = Color(0xFF0A1022),
-    onSurface = Color(0xFFF5F8FF),
-    surfaceVariant = Color(0xFF26324C),
-    onSurfaceVariant = Color(0xFFCBD5EA),
-    surfaceContainerLowest = Color(0xFF070C18),
-    surfaceContainerLow = Color(0xFF111A30),
-    surfaceContainer = Color(0xFF182242),
-    surfaceContainerHigh = Color(0xFF202D4A),
-    surfaceContainerHighest = Color(0xFF293852),
-    surfaceTint = Color(0xFF4EE9FA),
-    outline = Color(0xFF9BAAC5),
-    outlineVariant = Color(0xFF63748F),
-    error = Color(0xFFFFB4AB),
-    onError = Color(0xFF450A0A),
-    errorContainer = Color(0xFF69302E),
-    onErrorContainer = Color(0xFFFFEDEA),
-    inverseSurface = Color(0xFFE3E9F5),
-    inverseOnSurface = Color(0xFF121B2D),
-    inversePrimary = Color(0xFF00535E),
-)

@@ -16,6 +16,7 @@ object CrashLog {
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             // Two crashes within a minute: the next start opens fresh (no crash loop).
             runCatching { CrashGuard.recordCrash(context) }
+            runCatching { File(context.filesDir, "last_crash.sent").delete() }
             runCatching {
                 val trace = StringWriter().also { error.printStackTrace(PrintWriter(it)) }
                 val version = runCatching {
@@ -33,7 +34,16 @@ object CrashLog {
 
     fun last(): String? = if (::file.isInitialized && file.exists()) file.readText() else null
 
+    /** The last crash, if the home server hasn't been told yet. */
+    fun unsent(): String? = last()?.takeIf { !sentMarker().exists() }
+
+    fun markSent() {
+        if (::file.isInitialized) runCatching { sentMarker().writeText(file.lastModified().toString()) }
+    }
+
+    private fun sentMarker() = File(file.parentFile, "last_crash.sent")
+
     fun clear() {
-        if (::file.isInitialized) file.delete()
+        if (::file.isInitialized) { file.delete(); sentMarker().delete() }
     }
 }

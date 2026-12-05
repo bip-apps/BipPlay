@@ -62,7 +62,7 @@ import yt_dlp
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse
 
-from . import catalog, kidsafe
+from . import catalog, crashes, kidsafe
 from . import circles as circles_policy
 from .safety import HELD, NO, OK, KidsSafety, level_of
 from . import sources_safety
@@ -78,6 +78,7 @@ from .invites import Invites, app_link as invite_app_link, circle_code, fingerpr
 from .invites import pin_applies
 from .ours import BipPicLink, is_ours, ours_router
 from .report import household_report
+from .crashes import CrashBox
 from .ml import Embedder
 from .recommend import FeedService, JsonFile
 from .extract import BadRequest, Extractor
@@ -142,6 +143,8 @@ remote_hub = RemoteHub()
 # Engine health autopilot (household-wide) + request metrics for Prometheus.
 engine_health = EngineHealth(os.path.join(DATA_DIR, "engine-health.json"))
 metrics = Metrics()
+# Crash reports from the family's apps (newest 30, in /data/crashes).
+crash_box = CrashBox(os.path.join(DATA_DIR, "crashes"))
 
 # Instant play cache (files in /data/prefetch; links are signed with the app token).
 prefetch_cache = PrefetchCache(os.path.join(DATA_DIR, "prefetch"), TOKEN,
@@ -651,6 +654,27 @@ async def engine_report(request: Request):
     except (json.JSONDecodeError, ValueError, AttributeError) as e:
         raise HTTPException(status_code=400, detail=str(e))
     return {"accepted": accepted}
+
+
+@app.post("/crash-report", dependencies=[Depends(require_token), Depends(remote_limit)])
+async def crash_report(request: Request):
+    """Phones / TVs: what the app saved when it closed unexpectedly (versions, device, stack trace)."""
+    body = await request.body()
+    if len(body) > 64 * 1024:
+        raise HTTPException(status_code=413, detail="too large")
+    try:
+        data = json.loads(body or b"{}")
+        report = crash_box.save(data, str(data.get("device") or "phone") if isinstance(data, dict) else "phone")
+    except (json.JSONDecodeError, ValueError, AttributeError) as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    log.warning("app crash report %s from %s: %s", report["id"], report["device"], report["first"])
+    return {"id": report["id"]}
+
+
+@app.get("/crash-reports", dependencies=[Depends(require_token), Depends(require_parent)])
+def crash_reports():
+    """The newest crash reports (summary lines only), for whoever looks after the server."""
+    return {"reports": crash_box.recent()}
 
 
 @app.get("/engine-health", dependencies=[Depends(require_token)])

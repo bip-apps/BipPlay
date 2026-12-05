@@ -272,9 +272,11 @@ fun SearchScreen(
     }
 
     // Opening Search: the cursor in the box and the keyboard up (not when coming back to results).
-    LaunchedEffect(Unit) {
+    // Not while "Who's watching?" covers it (owner, 2026-12-04: the keyboard popped up over the profiles).
+    LaunchedEffect(Unit) { vm.refreshSuggestions() }
+    LaunchedEffect(UiFlags.profilesOpen) {
+        if (UiFlags.profilesOpen) return@LaunchedEffect
         if (!vm.showingResults) runCatching { field.requestFocus(); keyboard?.show() }
-        vm.refreshSuggestions()
     }
     // Bip has an idea for a kid who hasn't typed anything yet (tap his bubble to search it).
     LaunchedEffect(Unit) {

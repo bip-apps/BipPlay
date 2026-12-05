@@ -156,6 +156,7 @@ fun BipPlayApp(pendingLink: MutableStateFlow<ExternalLink?>) {
                 (tourContext as? android.app.Activity)?.intent?.getStringExtra("open") != null,
         ))
     }
+    var showJoinFromTour by rememberSaveable { mutableStateOf(false) }
     if (showTour) {
         val finish = { app.bipplay.data.Settings.tourSeen = true; showTour = false }
         // A full-screen dialog: its own window, so nothing behind it can be tapped or read out.
@@ -163,9 +164,24 @@ fun BipPlayApp(pendingLink: MutableStateFlow<ExternalLink?>) {
             onDismissRequest = finish,
             properties = androidx.compose.ui.window.DialogProperties(
                 usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
-        ) { TourScreen(onDone = finish) }
+        ) {
+            TourScreen(onDone = finish, onChoose = { choice ->
+                finish()
+                when (choice) {
+                    TourChoice.JUST_ME -> nav.navigate("interests") { launchSingleTop = true }
+                    TourChoice.JOIN_FAMILY -> showJoinFromTour = true
+                    TourChoice.KIDS -> nav.navigate("family") { launchSingleTop = true }
+                }
+            })
+        }
     }
+    if (showJoinFromTour) JoinCircleDialog(onDismiss = { showJoinFromTour = false })
 
+    // "Check everything" on problem screens opens Settings → Help & check-up and runs the check.
+    androidx.compose.runtime.CompositionLocalProvider(LocalCheckEverything provides {
+        UiFlags.minimize()
+        nav.navigate("checkup") { launchSingleTop = true }
+    }) {
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Scaffold(
             bottomBar = {
@@ -256,6 +272,10 @@ fun BipPlayApp(pendingLink: MutableStateFlow<ExternalLink?>) {
                     SettingsScreen(openFamily = { nav.navigate("family") }, openTour = { showTour = true },
                         openSharedOutside = { nav.navigate("outside") { launchSingleTop = true } })
                 }
+                composable("checkup") {
+                    SettingsScreen(openFamily = { nav.navigate("family") }, openTour = { showTour = true },
+                        openSharedOutside = { nav.navigate("outside") { launchSingleTop = true } }, start = "help")
+                }
                 composable("family") { FamilyScreen() }
                 composable("profiles") {
                     WhoIsWatching(
@@ -323,6 +343,7 @@ fun BipPlayApp(pendingLink: MutableStateFlow<ExternalLink?>) {
                 nav.navigate("report") { launchSingleTop = true }
             }
         }
+        LaunchedEffect(atStart) { UiFlags.profilesOpen = atStart }
         if (atStart) {
             androidx.activity.compose.BackHandler { atStart = false }
             WhoIsWatching(
@@ -351,6 +372,7 @@ fun BipPlayApp(pendingLink: MutableStateFlow<ExternalLink?>) {
         if (UiFlags.queueVisible) {
             PlaybackQueueSheet(onDismiss = { UiFlags.queueVisible = false })
         }
+    }
     }
 }
 

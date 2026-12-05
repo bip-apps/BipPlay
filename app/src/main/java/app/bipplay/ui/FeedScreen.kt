@@ -164,6 +164,8 @@ private fun ForYouFeed(openVideo: (String) -> Unit, openInterests: () -> Unit, v
     val suggestions by Recommender.suggestions.collectAsState()
     val shelves by Recommender.moodShelves.collectAsState()
     var mood by rememberSaveable { mutableStateOf<String?>(null) }
+    val history by app.bipplay.data.HistoryStore.history.collectAsState()
+    val continueCards = remember(history, vm.continueItems) { HomeShelf.continueCards(history, vm.continueItems) }
 
     PullToRefreshBox(
         isRefreshing = vm.loading && vm.recs.isNotEmpty(),
@@ -175,30 +177,19 @@ private fun ForYouFeed(openVideo: (String) -> Unit, openInterests: () -> Unit, v
             vm.recs.isEmpty() && vm.error != null -> ErrorMessage(vm.error!!) { vm.refresh(key to urls, urls) }
             vm.recs.isEmpty() -> EmptyMessage("Nothing found yet. Pull down to refresh, or add more interests.")
             else -> LazyColumn(Modifier.fillMaxSize(), state = rememberRememberedListState("feed")) {
+                // A calm start (owner, 2026-12-04): a greeting, then what you were watching, then new things.
                 item {
-                    Row(
-                        Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            "Picked for you · pull to refresh",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.weight(1f),
-                        )
-                        TextButton(onClick = openInterests) { Text("Edit interests") }
-                    }
+                    HomeGreeting(
+                        subtitle = if (app.bipplay.data.Profiles.isKid) "Videos picked for you"
+                            else "Picked for you · pull down for more",
+                        onEdit = openInterests.takeIf { !app.bipplay.data.Profiles.isKid },
+                    )
                 }
                 if (app.bipplay.data.Profiles.isKid) item { KidStars() }
+                // Continue watching: started on this device (with how far), and the series autopilot (next episode).
+                if (continueCards.isNotEmpty()) item(key = "continue-shelf") { ContinueShelf(continueCards, openVideo) }
                 items(suggestions, key = { "suggest:" + it.label }) { s -> SuggestionCard(s) }
-                // Series autopilot: resume, or the next episode of a series you finished.
-                if (vm.continueItems.isNotEmpty()) {
-                    item { SectionTitle("Continue") }
-                    items(vm.continueItems, key = { "continue:" + it.first.url }) { (video, reason) ->
-                        VideoRow(video, onClick = { openVideo(video.url) }, reason = "▶ $reason")
-                    }
-                    item { SectionTitle("Picked for you") }
-                }
+                item(key = "picked-title") { HomeSectionTitle("Picked for you", "Because of what you like and watch") }
                 // Mood chips: All · 😌 Chill · 🎓 Learn · ... (from the home server's feed)
                 if (shelves.isNotEmpty()) item {
                     Row(
@@ -215,9 +206,11 @@ private fun ForYouFeed(openVideo: (String) -> Unit, openInterests: () -> Unit, v
                         }
                     }
                 }
-                items(vm.recs.withoutHiddenShorts().filter { mood == null || it.mood == mood }, key = { it.video.url }) { rec ->
-                    RecommendedRow(rec, openVideo, vm)
-                }
+                // Six picks, then the free & open shelf (legal sources), then the rest of the picks.
+                val picks = vm.recs.withoutHiddenShorts().filter { mood == null || it.mood == mood }
+                items(picks.take(6), key = { it.video.url }) { rec -> RecommendedRow(rec, openVideo, vm) }
+                item(key = "free-and-open") { FreeAndOpenShelf(openVideo) }
+                items(picks.drop(6), key = { it.video.url }) { rec -> RecommendedRow(rec, openVideo, vm) }
             }
         }
     }
