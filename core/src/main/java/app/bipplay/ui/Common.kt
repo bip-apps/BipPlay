@@ -47,6 +47,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import app.bipplay.data.ChannelItem
@@ -139,8 +142,8 @@ fun VideoRow(
     Column(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 9.dp)
-            .clip(RoundedCornerShape(20.dp))
+            .padding(horizontal = 13.dp, vertical = 8.dp)
+            .clip(MaterialTheme.shapes.large)
             .background(MaterialTheme.colorScheme.surfaceContainer)
             .combinedClickable(
                 onClick = {
@@ -154,8 +157,8 @@ fun VideoRow(
             Modifier
                 .fillMaxWidth()
                 .aspectRatio(16f / 9f)
-                .clip(RoundedCornerShape(18.dp))
-                .background(Color(0xFF111A32)),
+                .clip(MaterialTheme.shapes.large)
+                .background(MaterialTheme.colorScheme.surfaceContainerLow),
         ) {
             AsyncImage(
                 model = video.thumbnail,
@@ -187,7 +190,7 @@ fun VideoRow(
 
         Row(
             modifier = Modifier.fillMaxWidth()
-                .padding(start = 14.dp, end = 7.dp, top = 10.dp, bottom = 12.dp),
+                .padding(start = 13.dp, end = 8.dp, top = 13.dp, bottom = 13.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
@@ -207,7 +210,7 @@ fun VideoRow(
                             .joinToString(" · "),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.secondary,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -382,7 +385,7 @@ fun FriendlyState(
 ) {
     // Fades in and rises a little (gentle, ~0.3 s) instead of popping up.
     val shown = remember { androidx.compose.animation.core.MutableTransitionState(false).apply { targetState = true } }
-    Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxSize().padding(21.dp), contentAlignment = Alignment.Center) {
         androidx.compose.animation.AnimatedVisibility(
             visibleState = shown,
             enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(320)) +
@@ -394,12 +397,12 @@ fun FriendlyState(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Box(
-                Modifier.size(88.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                Modifier.size(72.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh).clearAndSetSemantics {},
                 contentAlignment = Alignment.Center,
             ) { Text(emoji, style = MaterialTheme.typography.displaySmall) }
             Spacer(Modifier.height(4.dp))
             Text(title, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface,
-                textAlign = TextAlign.Center)
+                textAlign = TextAlign.Center, modifier = Modifier.semantics { heading() })
             if (!detail.isNullOrBlank()) Text(detail, style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
             if (actions != null) {

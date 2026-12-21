@@ -390,7 +390,7 @@ private fun BrowserNavigationBar(
             NavigationBarItem(
                 selected = currentRoute == tab.route,
                 onClick = { onNavigate(tab.route) },
-                icon = { Icon(tab.icon, contentDescription = tab.label) },
+                icon = { Icon(tab.icon, contentDescription = null) },
                 label = { Text(tab.label) },
                 // The open tab is unmistakable: bright pill, dark icon, cyan label.
                 colors = androidx.compose.material3.NavigationBarItemDefaults.colors(

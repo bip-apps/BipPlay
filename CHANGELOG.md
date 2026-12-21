@@ -6,6 +6,8 @@ build number: the number of commits in git. Format: [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+- Harmonize media card shapes/spacing, metadata readability and TV type scale; distinct selected menu state and high-contrast gold remote focus, retaining the BipPlay cyan identity.
+
 - TV: return focus to the last opened shelf video when still available in the same profile and section; otherwise keep the selected menu as a fallback. No changes to content rules or playback.
 
 - Make the first-use Feed offer Search and Following alongside optional interest selection.

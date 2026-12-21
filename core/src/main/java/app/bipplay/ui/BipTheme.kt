@@ -29,6 +29,8 @@ object BipColors {
     val Night = Color(0xFF0A1022)
     val Text = Color(0xFFF0F3FA)
     val Error = Color(0xFFFF8A80)
+    val Success = Color(0xFF7DD3A8) // only for a confirmed positive result
+    val RemoteFocus = Color(0xFFFFD54F) // focus, not service health
 
     fun scheme(tv: Boolean): ColorScheme = darkColorScheme(
         primary = Cyan,
@@ -77,15 +79,32 @@ object BipColors {
             titleMedium = t.titleMedium.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.1.sp),
             titleSmall = t.titleSmall.copy(fontWeight = FontWeight.SemiBold),
             labelLarge = t.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+            bodySmall = t.bodySmall.copy(fontSize = 13.sp, lineHeight = 18.sp),
+            labelMedium = t.labelMedium.copy(fontSize = 12.sp, lineHeight = 16.sp),
         )
     }
 
-    /** Rounder than Material's defaults: buttons, cards and dialogs feel softer. */
+    /** Sofa-readable scale. No smaller labels than on the phone. */
+    val tvTypography = typography.let { t ->
+        t.copy(
+            titleLarge = t.titleLarge.copy(fontSize = 22.sp, lineHeight = 28.sp),
+            titleMedium = t.titleMedium.copy(fontSize = 19.sp, lineHeight = 25.sp),
+            titleSmall = t.titleSmall.copy(fontSize = 18.sp, lineHeight = 23.sp),
+            bodyLarge = t.bodyLarge.copy(fontSize = 18.sp, lineHeight = 25.sp),
+            bodyMedium = t.bodyMedium.copy(fontSize = 16.sp, lineHeight = 22.sp),
+            bodySmall = t.bodySmall.copy(fontSize = 15.sp, lineHeight = 20.sp),
+            labelLarge = t.labelLarge.copy(fontSize = 16.sp, lineHeight = 22.sp),
+            labelMedium = t.labelMedium.copy(fontSize = 14.sp, lineHeight = 19.sp),
+            labelSmall = t.labelSmall.copy(fontSize = 13.sp, lineHeight = 18.sp),
+        )
+    }
+
+    /** Shared Bip card geometry: 8/13/21, with a larger dialog radius. */
     val shapes = Shapes(
         extraSmall = RoundedCornerShape(8.dp),
-        small = RoundedCornerShape(12.dp),
-        medium = RoundedCornerShape(16.dp),
-        large = RoundedCornerShape(22.dp),
+        small = RoundedCornerShape(13.dp),
+        medium = RoundedCornerShape(13.dp),
+        large = RoundedCornerShape(21.dp),
         extraLarge = RoundedCornerShape(28.dp),
     )
 }
@@ -95,7 +114,7 @@ object BipColors {
 fun BipTheme(tv: Boolean = false, content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = BipColors.scheme(tv),
-        typography = BipColors.typography,
+        typography = if (tv) BipColors.tvTypography else BipColors.typography,
         shapes = BipColors.shapes,
         content = content,
     )

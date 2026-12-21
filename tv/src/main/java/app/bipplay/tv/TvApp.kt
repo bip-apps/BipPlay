@@ -81,6 +81,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected as semanticSelected
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -280,7 +282,7 @@ fun TvApp() {
 
     Row(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Column(
-            Modifier.width(230.dp).fillMaxHeight().background(Color(0xFF0E1630)).padding(vertical = 28.dp),
+            Modifier.width(230.dp).fillMaxHeight().background(MaterialTheme.colorScheme.surfaceContainerLow).padding(vertical = 28.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Text(
@@ -346,23 +348,26 @@ private fun TvMenuItem(label: String, icon: ImageVector, selected: Boolean, onFo
         modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(MaterialTheme.shapes.medium)
             .background(
                 when {
-                    focused -> MaterialTheme.colorScheme.primary
-                    selected -> Color(0x3334D8F0)
+                    focused -> MaterialTheme.colorScheme.surfaceContainerHigh
+                    selected -> MaterialTheme.colorScheme.primaryContainer
                     else -> Color.Transparent
                 },
             )
+            .border(3.dp, if (focused) TvFocusRing else Color.Transparent, MaterialTheme.shapes.medium)
+            .semantics { semanticSelected = selected }
             .onFocusChanged { focused = it.isFocused }
             .clickable { onFocus() }
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val tint = if (focused) Color.Black else Color.White
+        val tint = if (focused) MaterialTheme.colorScheme.onSurface else if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
         Icon(icon, null, tint = tint)
         Spacer(Modifier.width(14.dp))
-        Text(label, color = tint, style = MaterialTheme.typography.titleMedium)
+        Text(label, color = tint, style = MaterialTheme.typography.titleMedium,
+            fontWeight = if (selected || focused) FontWeight.Bold else FontWeight.Normal)
     }
 }
 
@@ -370,7 +375,7 @@ internal object TvPlaybackContext { var video: VideoItem? = null }
 
 /** Where the remote is: a thick bright ring with a dark gap, visible on any thumbnail (owner, 2026-11-30:
  *  "sometimes I cannot see which one is selected"). Same in BipPic on the TV. */
-internal val TvFocusRing = Color(0xFFFFD54F)
+internal val TvFocusRing = app.bipplay.ui.BipColors.RemoteFocus
 
 /** A large video card that grows and gets a bright ring when the remote selects it. */
 @Composable
@@ -395,10 +400,11 @@ private fun TvVideoCard(
     ) {
         Box(
             Modifier.fillMaxWidth().aspectRatio(16f / 9f)
-                .shadow(if (focused) 18.dp else 0.dp, RoundedCornerShape(17.dp))
-                .border(5.dp, if (focused) TvFocusRing else Color.Transparent, RoundedCornerShape(17.dp))
-                .padding(5.dp)
-                .clip(RoundedCornerShape(12.dp))
+                .shadow(if (focused) 18.dp else 0.dp, RoundedCornerShape(13.dp))
+                .background(MaterialTheme.colorScheme.background, RoundedCornerShape(13.dp))
+                .border(4.dp, if (focused) TvFocusRing else Color.Transparent, RoundedCornerShape(13.dp))
+                .padding(4.dp)
+                .clip(RoundedCornerShape(8.dp))
                 .background(Color.Black),
         ) {
             AsyncImage(
