@@ -6,6 +6,9 @@ build number: the number of commits in git. Format: [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+- Make the first-use Feed offer Search and Following alongside optional interest selection.
+- Cancel stale search and pagination requests on query/filter/profile changes; display retry on pagination failure without replacing previous results.
+
 ### Added
 - **Signed engine rules** for BipPlay's own engine (data only, checked once a day from your home server, or from
   GitHub without one; can be turned off in Settings → Video engines). Forged, older or expired rules are refused;

@@ -80,11 +80,13 @@ import app.bipplay.data.ResultItem
 import app.bipplay.data.SearchEntry
 import app.bipplay.data.SearchHistoryBook
 import app.bipplay.data.SearchHistoryStore
+import app.bipplay.data.SearchRequestGate
 import app.bipplay.data.SearchSuggest
 import app.bipplay.data.Settings
 import app.bipplay.data.YouTube
 import app.bipplay.data.isShort
 import app.bipplay.sources.SearchFilter
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import org.schabi.newpipe.extractor.Page
@@ -114,32 +116,69 @@ class SearchViewModel(private val saved: SavedStateHandle) : ViewModel() {
     var link by mutableStateOf<LinkDetect.Link?>(null)
     private var searchedQuery = ""
     private var nextPage: Page? = null
-    private var loadingMore = false
+    var loadingMore by mutableStateOf(false)
+        private set
+    var pageError by mutableStateOf<String?>(null)
+        private set
     private var searchJob: Job? = null
+    private var pageJob: Job? = null
+    private val ownerId = Profiles.currentId
+    private val gate = SearchRequestGate(ownerId)
+
+    private fun invalidateRequests() {
+        gate.invalidate()
+        searchJob?.cancel()
+        pageJob?.cancel()
+        nextPage = null
+        loading = false
+        loadingMore = false
+        pageError = null
+    }
 
     init {
+        // Profile-specific ViewModels remain in memory. Never allow an in-flight request to
+        // populate them after a switch (the search engines read the active profile).
+        viewModelScope.launch {
+            Profiles.current.collect { profile ->
+                if (profile.id != ownerId) {
+                    invalidateRequests()
+                    showingResults = false
+                    saved["shown"] = false
+                    results = emptyList()
+                    somethingElse = null
+                    error = null
+                }
+            }
+        }
         // Back after Android closed the app: the same search again.
         if (saved.get<Boolean>("shown") == true && query.isNotBlank()) search(query)
         else refreshSuggestions()
     }
 
     fun onQueryChange(value: String) {
+        if (Profiles.currentId != ownerId) return
+        invalidateRequests()
         query = value
         saved["q"] = value
         showingResults = false
         saved["shown"] = false
+        error = null
+        somethingElse = null
         didYouMean = null
         if (value.isNotBlank()) Bip.typing()
         refreshSuggestions()
     }
 
     fun refreshSuggestions() {
+        if (Profiles.currentId != ownerId) return
         link = LinkDetect.detect(query, app.bipplay.sources.Sources.peertubeInstances.map { it.host })
         suggestions = if (link != null) emptyList() else LocalSearch.suggest(query)
     }
 
     fun search(q: String = query) {
-        if (q.isBlank()) return
+        if (q.isBlank() || Profiles.currentId != ownerId) return
+        invalidateRequests()
+        val request = gate.current
         val clean = q.trim()
         query = clean
         saved["q"] = clean
@@ -156,10 +195,11 @@ class SearchViewModel(private val saved: SavedStateHandle) : ViewModel() {
         SearchHistoryStore.lastQuery = clean
         Bip.searching()
         val f = filter
-        searchJob?.cancel()
+        results = emptyList()
         searchJob = viewModelScope.launch {
             runCatching { app.bipplay.data.UnifiedSearch.search(clean, f) }
                 .onSuccess {
+                    if (!gate.accepts(request, Profiles.currentId)) return@onSuccess
                     results = it.items
                     nextPage = it.nextPage
                     somethingElse = it.somethingElse
@@ -169,7 +209,8 @@ class SearchViewModel(private val saved: SavedStateHandle) : ViewModel() {
                     else Bip.found(clean, it.items.size, it.items.count { r -> r is ResultItem.Video && r.item.held })
                 }
                 .onFailure {
-                    if (it is kotlinx.coroutines.CancellationException) throw it
+                    if (it is CancellationException) throw it
+                    if (!gate.accepts(request, Profiles.currentId)) return@onFailure
                     error = it.friendly()
                     didYouMean = LocalSearch.didYouMean(clean)
                     // A kid's search for something not for kids: Bip shakes his head and says so.
@@ -178,30 +219,38 @@ class SearchViewModel(private val saved: SavedStateHandle) : ViewModel() {
                                 it.message.orEmpty().contains("something else")))) Bip.refused()
                     else Bip.react(Bip.Move.IDLE)
                 }
-            loading = false
+            if (gate.accepts(request, Profiles.currentId)) loading = false
         }
     }
 
     fun pick(f: SearchFilter) {
-        if (f == filter) return
+        if (f == filter || Profiles.currentId != ownerId) return
         filter = f
         saved["f"] = f.name
         SearchHistoryStore.filter = f.name
         if (showingResults && searchedQuery.isNotBlank()) search(searchedQuery)
     }
 
-    fun loadMore() {
+    fun loadMore(retry: Boolean = false) {
+        if (Profiles.currentId != ownerId || !showingResults || loading || error != null) return
         val page = nextPage ?: return
-        if (!filter.includesYouTube) return
-        if (loadingMore) return
+        if (!filter.includesYouTube || loadingMore || (pageError != null && !retry)) return
+        val request = gate.current
+        val queryAtRequest = searchedQuery
         loadingMore = true
-        viewModelScope.launch {
-            runCatching { YouTube.searchMore(searchedQuery, page) }
+        pageError = null
+        pageJob = viewModelScope.launch {
+            runCatching { YouTube.searchMore(queryAtRequest, page) }
                 .onSuccess {
+                    if (!gate.accepts(request, Profiles.currentId)) return@onSuccess
                     results = results + it.items
                     nextPage = it.nextPage
                 }
-            loadingMore = false
+                .onFailure {
+                    if (it is CancellationException) throw it
+                    if (gate.accepts(request, Profiles.currentId)) pageError = it.friendly()
+                }
+            if (gate.accepts(request, Profiles.currentId)) loadingMore = false
         }
     }
 }
@@ -273,13 +322,13 @@ fun SearchScreen(
 
     // Opening Search: the cursor in the box and the keyboard up (not when coming back to results).
     // Not while "Who's watching?" covers it (owner, 2026-12-04: the keyboard popped up over the profiles).
-    LaunchedEffect(Unit) { vm.refreshSuggestions() }
-    LaunchedEffect(UiFlags.profilesOpen) {
+    LaunchedEffect(vm) { vm.refreshSuggestions() }
+    LaunchedEffect(vm, UiFlags.profilesOpen) {
         if (UiFlags.profilesOpen) return@LaunchedEffect
         if (!vm.showingResults) runCatching { field.requestFocus(); keyboard?.show() }
     }
     // Bip has an idea for a kid who hasn't typed anything yet (tap his bubble to search it).
-    LaunchedEffect(Unit) {
+    LaunchedEffect(vm) {
         kotlinx.coroutines.delay(3_500)
         if (vm.query.isBlank() && !vm.showingResults) Bip.suggest { q -> done(); vm.search(q) }
     }
@@ -293,8 +342,10 @@ fun SearchScreen(
             last >= listState.layoutInfo.totalItemsCount - 5
         }
     }
-    LaunchedEffect(listState) {
-        snapshotFlow { nearEnd }.collect { if (it && vm.showingResults) vm.loadMore() }
+    LaunchedEffect(listState, vm) {
+        snapshotFlow { Triple(nearEnd, vm.showingResults, vm.loading) }.collect { (near, shows, loading) ->
+            if (near && shows && !loading) vm.loadMore()
+        }
     }
 
     // 🎤: the phone's speech recogniser, offline when it can; hidden when there is none.
@@ -400,6 +451,18 @@ fun SearchScreen(
                             is ResultItem.Playlist -> PlaylistRow(item.item, onClick = { openPlaylist(item.item.url) })
                         }
                     }
+                    if (vm.loadingMore) item {
+                        Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator()
+                        }
+                    }
+                    vm.pageError?.let { failure -> item {
+                        Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                            Text("Couldn't load more results", style = MaterialTheme.typography.titleMedium)
+                            Text(failure, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            TextButton(onClick = { vm.loadMore(retry = true) }) { Text("Try again") }
+                        }
+                    } }
                 }
                 else -> LazyColumn(state = historyState, modifier = Modifier.fillMaxSize()) {
                     item {

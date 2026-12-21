@@ -3,6 +3,7 @@ package app.bipplay.ui
 import app.bipplay.data.withoutShortsIfHidden
 import androidx.compose.material3.FilterChip
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.horizontalScroll
 import app.bipplay.data.InterestStore
 import app.bipplay.data.Recommendation
@@ -122,14 +123,15 @@ fun FeedScreen(
             Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("For you") })
             Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Following") })
         }
-        if (tab == 0) ForYouFeed(openVideo, openInterests)
+        if (tab == 0) ForYouFeed(openVideo, openInterests, openSearch, openFollowing = { tab = 1 })
         else FollowingFeed(openVideo, openSearch, openChannels)
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ForYouFeed(openVideo: (String) -> Unit, openInterests: () -> Unit, vm: ForYouViewModel = viewModel()) {
+private fun ForYouFeed(openVideo: (String) -> Unit, openInterests: () -> Unit, openSearch: () -> Unit,
+                       openFollowing: () -> Unit, vm: ForYouViewModel = viewModel()) {
     val interests by InterestStore.state.collectAsState()
     val subs by SubscriptionStore.subscriptions.collectAsState()
     val urls = subs.map { it.url }
@@ -138,7 +140,7 @@ private fun ForYouFeed(openVideo: (String) -> Unit, openInterests: () -> Unit, v
     // Kids don't pick interests: their feed comes from their channels.
     if (!hasInterests && !app.bipplay.data.Profiles.isKid) {
         Column(
-            Modifier.fillMaxSize().padding(horizontal = 28.dp),
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
@@ -147,14 +149,17 @@ private fun ForYouFeed(openVideo: (String) -> Unit, openInterests: () -> Unit, v
             Text("Your own recommendations", style = MaterialTheme.typography.headlineSmall)
             Spacer(Modifier.height(8.dp))
             Text(
-                "Tell BipPlay what you like and it builds a feed for you. It learns from what you " +
-                    "watch, on your phone only.",
+                "Choose interests for your own recommendations, or start by searching and following channels. " +
+                    "The choice is yours.",
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             )
             Spacer(Modifier.height(24.dp))
             Button(onClick = openInterests, modifier = Modifier.fillMaxWidth()) { Text("Choose what I like") }
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(onClick = openSearch, modifier = Modifier.fillMaxWidth()) { Text("Search videos") }
+            TextButton(onClick = openFollowing, modifier = Modifier.fillMaxWidth()) { Text("Browse followed channels") }
         }
         return
     }
