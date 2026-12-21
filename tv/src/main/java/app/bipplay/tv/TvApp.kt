@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -52,6 +53,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -149,11 +153,15 @@ fun TvApp() {
     // Family: the TV is shared, so it asks "Who's watching?" when it opens (if there are several).
     val me by Profiles.current.collectAsState()
     val everyone by Profiles.all.collectAsState()
+    // An in-memory return target belongs to this profile and section only.
+    val browseReturn = remember(me.id, section) { TvBrowseReturn() }
+    val activeBrowseReturn by rememberUpdatedState(browseReturn)
     var picking by rememberSaveable { mutableStateOf(true) }
     LaunchedEffect(Unit) { Profiles.refresh() }
     val askAgain by TvWho.ask.collectAsState()
     LaunchedEffect(askAgain) { if (askAgain > 0) { picking = true; playing = null } }
     val kidLock by Profiles.kidLock.collectAsState()
+    LaunchedEffect(picking, kidLock) { if (picking || kidLock != null) browseReturn.target = null }
     kidLock?.let { reason ->
         KidLockScreen(reason)
         return
@@ -187,6 +195,7 @@ fun TvApp() {
                             uploadedText = null, uploadedEpochMs = null)
                         app.bipplay.data.RemoteLink.startAt(p.url, p.positionMs)
                         resume = null
+                        browseReturn.target = null
                         playing = p.url
                     }) { Text("Continue here") }
                 },
@@ -226,6 +235,7 @@ fun TvApp() {
     LaunchedEffect(Unit) {
         TvRemote.playRequest.collect { r ->
             if (r == null) return@collect
+            activeBrowseReturn.target = null
             TvPlaybackContext.video = r.video
             picking = false
             playing = r.video.url
@@ -260,8 +270,13 @@ fun TvApp() {
             enterContent = false
         }
     }
-    val firstItem = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { firstItem.requestFocus() } }
+    val menuFocus = remember { TvSection.entries.associateWith { FocusRequester() } }
+    val firstItem = menuFocus.getValue(TvSection.FOR_YOU)
+    val hidden = if (me.isKid) setOf(TvSection.SETTINGS, TvSection.INTERESTS, TvSection.FAMILY) else emptySet()
+    // Safe fallback: the selected menu item, not always the first menu.
+    LaunchedEffect(Unit) {
+        runCatching { menuFocus.getValue(if (section in hidden) TvSection.FOR_YOU else section).requestFocus() }
+    }
 
     Row(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Column(
@@ -275,12 +290,11 @@ fun TvApp() {
                 modifier = Modifier.padding(start = 28.dp, bottom = 18.dp),
             )
             // Kids don't get Settings, interests or family management.
-            val hidden = if (me.isKid) setOf(TvSection.SETTINGS, TvSection.INTERESTS, TvSection.FAMILY) else emptySet()
-            TvSection.entries.filter { it !in hidden }.forEachIndexed { index, s ->
+            TvSection.entries.filter { it !in hidden }.forEach { s ->
                 TvMenuItem(
                     s.label, s.icon, selected = s == section,
-                    onFocus = { section = s; enterContent = true },
-                    modifier = if (index == 0) Modifier.focusRequester(firstItem) else Modifier,
+                    onFocus = { browseReturn.target = null; section = s; enterContent = true },
+                    modifier = Modifier.focusRequester(menuFocus.getValue(s)),
                 )
             }
             Spacer(Modifier.weight(1f))
@@ -304,7 +318,7 @@ fun TvApp() {
             app.bipplay.ui.BipCompanion(Modifier.align(Alignment.TopEnd).padding(top = 18.dp, end = 24.dp).zIndex(2f),
                 size = 120, tv = true)
             // "Check everything" on a problem screen: Settings → Help & check-up, checking right away.
-            androidx.compose.runtime.CompositionLocalProvider(app.bipplay.ui.LocalCheckEverything provides {
+            androidx.compose.runtime.CompositionLocalProvider(LocalTvBrowseReturn provides browseReturn, app.bipplay.ui.LocalCheckEverything provides {
                 settingsStart = "help"; section = TvSection.SETTINGS; enterContent = true
             }) {
             when (section) {
@@ -366,6 +380,7 @@ private fun TvVideoCard(
     subtitle: String? = null,
     progress: Float? = null,
     width: androidx.compose.ui.unit.Dp = 300.dp,
+    focusModifier: Modifier = Modifier,
 ) {
     var focused by remember { mutableStateOf(false) }
     Column(
@@ -373,6 +388,7 @@ private fun TvVideoCard(
             .width(width)
             .scale(if (focused) 1.1f else 1f)
             .zIndex(if (focused) 1f else 0f)
+            .then(focusModifier)
             .onFocusChanged { focused = it.isFocused }
             .clickable { TvPlaybackContext.video = video; onClick() }
             .padding(6.dp),
@@ -439,15 +455,41 @@ private data class TvShelf(
     val emptyMessage: String? = null,
 )
 
+private data class TvReturnTarget(val shelf: String, val url: String)
+private class TvBrowseReturn {
+    var target by mutableStateOf<TvReturnTarget?>(null)
+}
+private val LocalTvBrowseReturn = staticCompositionLocalOf<TvBrowseReturn?> { null }
+
 @Composable
 private fun TvShelves(shelves: List<TvShelf>, play: (String) -> Unit, header: (@Composable () -> Unit)? = null) {
+    val returnState = LocalTvBrowseReturn.current
+    val target = returnState?.target
+    val visibleShelves = shelves.filter { it.videos.isNotEmpty() || it.emptyMessage != null }
+    val targetRow = if (target == null) -1 else visibleShelves.indexOfFirst {
+        it.title == target.shelf && it.videos.any { video -> video.url == target.url }
+    }
+    val listState = rememberLazyListState()
+    LaunchedEffect(target, targetRow, header != null) {
+        if (target != null) {
+            // Never resurrect a removed/filtered video or jump to a different one.
+            if (targetRow < 0) returnState?.target = null
+            else listState.scrollToItem(targetRow + if (header != null) 1 else 0)
+        }
+    }
     LazyColumn(
         Modifier.fillMaxSize(),
+        state = listState,
         contentPadding = PaddingValues(top = 24.dp, bottom = 48.dp),
         verticalArrangement = Arrangement.spacedBy(22.dp),
     ) {
         if (header != null) item { header() }
-        items(shelves.filter { it.videos.isNotEmpty() || it.emptyMessage != null }, key = { it.title }) { shelf ->
+        items(visibleShelves, key = { it.title }) { shelf ->
+            val rowState = rememberLazyListState()
+            val targetIndex = if (target != null && target.shelf == shelf.title) shelf.videos.indexOfFirst { it.url == target.url } else -1
+            LaunchedEffect(target, targetIndex) {
+                if (targetIndex >= 0) rowState.scrollToItem(targetIndex)
+            }
             Column {
                 Text(
                     shelf.title,
@@ -458,15 +500,29 @@ private fun TvShelves(shelves: List<TvShelf>, play: (String) -> Unit, header: (@
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 36.dp))
                 LazyRow(
+                    state = rowState,
                     contentPadding = PaddingValues(horizontal = 30.dp),
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     items(shelf.videos, key = { it.url }) { v ->
                         if (shelf.tracked) LaunchedEffect(v.url) { RecEvents.shown(v.url) }
+                        val restore = target != null && target.shelf == shelf.title && target.url == v.url
+                        val requester = remember { FocusRequester() }
+                        if (restore) LaunchedEffect(target) {
+                            // Both lazy containers must place the card before requesting TV focus.
+                            withFrameNanos { }
+                            withFrameNanos { }
+                            if (returnState?.target == target) {
+                                runCatching { requester.requestFocus() }
+                                returnState?.target = null
+                            }
+                        }
                         TvVideoCard(v, onClick = {
+                            returnState?.target = TvReturnTarget(shelf.title, v.url)
                             if (shelf.tracked) RecEvents.opened(v.url)
                             play(v.url)
-                        }, progress = shelf.progress[v.url])
+                        }, progress = shelf.progress[v.url],
+                            focusModifier = if (restore) Modifier.focusRequester(requester) else Modifier)
                     }
                 }
             }
