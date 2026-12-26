@@ -1,5 +1,9 @@
 package app.bipplay.ui
 
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.core.tween
+
 import android.view.LayoutInflater
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -48,6 +52,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -73,7 +84,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 private data class Tab(val route: String, val label: String, val icon: ImageVector)
 
 private val tabs = listOf(
-    Tab("feed", "Feed", Icons.Default.Home),
+    Tab("feed", "Home", Icons.Default.Home),
     Tab("search", "Search", Icons.Default.Search),
     Tab("subs", "Channels", Icons.Default.Subscriptions),
     Tab("library", "Library", Icons.Default.VideoLibrary),
@@ -184,6 +195,25 @@ fun BipPlayApp(pendingLink: MutableStateFlow<ExternalLink?>) {
     }) {
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Scaffold(
+            topBar = {
+                if (!expanded && route != "profiles") {
+                    val me by app.bipplay.data.Profiles.current.collectAsState()
+                    Surface(color = MaterialTheme.colorScheme.background) {
+                        Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 14.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Text("BipPlay", modifier = Modifier.weight(1f),
+                                color = MaterialTheme.colorScheme.primary,
+                                style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            // The companion has its own layout slot, never on top of tabs or search.
+                            BipCompanion(Modifier.widthIn(max = 164.dp), size = 40)
+                            IconButton(onClick = { nav.navigate("profiles") { launchSingleTop = true } },
+                                modifier = Modifier.semantics { contentDescription = "Switch profile" }) {
+                                ProfileAvatar(me, 32.dp)
+                            }
+                        }
+                    }
+                }
+            },
             bottomBar = {
                 Column {
                     if (!expanded && nowPlaying != null) {
@@ -216,6 +246,10 @@ fun BipPlayApp(pendingLink: MutableStateFlow<ExternalLink?>) {
                 navController = nav,
                 startDestination = "feed",
                 modifier = Modifier.padding(padding),
+                enterTransition = { fadeIn(tween(200)) },
+                exitTransition = { fadeOut(tween(150)) },
+                popEnterTransition = { fadeIn(tween(200)) },
+                popExitTransition = { fadeOut(tween(150)) },
             ) {
                 composable("feed") {
                     FeedScreen(
@@ -303,14 +337,11 @@ fun BipPlayApp(pendingLink: MutableStateFlow<ExternalLink?>) {
             }
         }
 
-        // Bip, the little robot, at the top corner (never over a playing video).
-        if (!expanded) app.bipplay.ui.BipCompanion(
-            Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 2.dp, end = 6.dp))
-
         // Only one expanded VideoScreen is composed, on top of the browser.
         // Browser route and scroll positions are preserved behind it.
         if (expanded && expandedVideo != null) {
-            Box(Modifier.fillMaxSize().background(Color.Black)) {
+            Box(Modifier.fillMaxSize().background(Color.Black)
+                .bipEntrance(fullscreen, slide = if (fullscreen) 0f else 6f, enabled = !UiFlags.inPictureInPicture)) {
                 VideoScreen(
                     url = expandedVideo,
                     openVideo = UiFlags::openVideo,
@@ -384,14 +415,14 @@ private fun BrowserNavigationBar(
 ) {
     NavigationBar(
         modifier = modifier,
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         tabs.forEach { tab ->
             NavigationBarItem(
                 selected = currentRoute == tab.route,
                 onClick = { onNavigate(tab.route) },
                 icon = { Icon(tab.icon, contentDescription = null) },
-                label = { Text(tab.label) },
+                label = { Text(tab.label, fontWeight = if (currentRoute == tab.route) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Normal) },
                 // The open tab is unmistakable: bright pill, dark icon, cyan label.
                 colors = androidx.compose.material3.NavigationBarItemDefaults.colors(
                     selectedIconColor = MaterialTheme.colorScheme.onPrimary,
@@ -410,13 +441,13 @@ private fun MiniPlayer(np: NowPlaying, onOpen: () -> Unit, onClose: () -> Unit) 
     val controller by PlayerConnection.controller.collectAsState()
     Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
         Row(
-            Modifier.fillMaxWidth().height(68.dp)
+            Modifier.fillMaxWidth().heightIn(min = 60.dp).bipEntrance(slide = 6f)
                 .clickable(onClick = onOpen).padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
-                Modifier.height(50.dp).aspectRatio(16f / 9f)
-                    .background(Color.Black),
+                Modifier.height(42.dp).aspectRatio(16f / 9f)
+                    .clip(RoundedCornerShape(7.dp)).background(Color.Black),
             ) {
                 if (controller != null) {
                     AndroidView(
@@ -438,7 +469,7 @@ private fun MiniPlayer(np: NowPlaying, onOpen: () -> Unit, onClose: () -> Unit) 
                     )
                 } else {
                     AsyncImage(
-                        model = np.artwork,
+                        model = bipThumbnail(np.artwork),
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
@@ -449,25 +480,20 @@ private fun MiniPlayer(np: NowPlaying, onOpen: () -> Unit, onClose: () -> Unit) 
             }
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                Text(np.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                Text(np.title.ifBlank { "Now playing" }, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.bodyMedium)
                 Text(
-                    np.error ?: np.uploader,
+                    if (np.error != null) "Playback interrupted" else if (np.isBuffering) "Buffering…" else np.uploader,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.bodySmall,
                     color = if (np.error != null) MaterialTheme.colorScheme.error
                         else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            if (np.isBuffering) {
-                CircularProgressIndicator(
-                    Modifier.padding(12.dp).height(24.dp).width(24.dp), strokeWidth = 2.dp,
-                )
-            } else {
-                IconButton(onClick = PlayerConnection::togglePlay) {
-                    Icon(if (np.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                        contentDescription = "Play or pause")
-                }
+            IconButton(onClick = PlayerConnection::togglePlay) {
+                val wantsPlay = np.isPlaying || (np.isBuffering && controller?.playWhenReady == true)
+                Icon(if (wantsPlay) Icons.Default.Pause else Icons.Default.PlayArrow,
+                    contentDescription = if (wantsPlay) "Pause" else "Play")
             }
             val queue by PlayerConnection.queue.collectAsState()
             val upcoming = (queue.size - 1 - queue.indexOfFirst { it.current }).coerceAtLeast(0)
@@ -475,9 +501,6 @@ private fun MiniPlayer(np: NowPlaying, onOpen: () -> Unit, onClose: () -> Unit) 
                 BadgedBox(badge = { if (upcoming > 0) Badge { Text(upcoming.toString()) } }) {
                     Icon(Icons.Default.PlaylistPlay, contentDescription = "Open playback queue")
                 }
-            }
-            IconButton(onClick = { PlayerConnection.next() }, enabled = upcoming > 0) {
-                Icon(Icons.Default.SkipNext, contentDescription = "Next")
             }
             IconButton(onClick = onClose) {
                 Icon(Icons.Default.Close, contentDescription = "Close player")

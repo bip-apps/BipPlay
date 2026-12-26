@@ -72,7 +72,7 @@ def series_in_history(history: dict[str, dict[str, Any]], liked: set[str] = froz
             continue
         dur, pos = h.get("durationMs") or 0, h.get("positionMs") or 0
         entry = {**ep, "url": url, "title": h.get("title", ""), "uploader": h.get("uploader", ""),
-                 "thumbnail": h.get("thumbnail"), "durationMs": dur, "positionMs": pos,
+                 "thumbnail": h.get("thumbnail"), "uploaderUrl": h.get("uploaderUrl"), "durationMs": dur, "positionMs": pos,
                  "finished": (dur > 0 and pos >= dur * 0.9) or url in liked, "updatedAt": h.get("updatedAt", 0)}
         k = (ep["key"], (h.get("uploader") or "").casefold())
         best = series.get(k)
@@ -130,6 +130,51 @@ class SeriesFinder:
             self.cache[key] = (now, found)
         return found
 
+    def strict_next_episode(self, last: dict[str, Any], extra_candidates: list[dict[str, Any]] = ()) -> dict[str, Any] | None:
+        """Automatic downloads require exact next episode, same season and verified same channel.
+        Unknown channel or uncertain season rollover remains a suggestion, not a download.
+        """
+        channel = (last.get("uploader") or "").strip().casefold()
+        if not channel:
+            return None
+        expected = (last["season"], last["episode"] + 1)
+        key = ("strict", last["key"], channel, last.get("uploaderUrl"), *expected)
+
+        def matches(item):
+            ep = parse_episode(item.get("title", ""))
+            if not ep or ep["key"] != last["key"] or _order(ep) != expected:
+                return False
+            if item.get("kind", "video") != "video" or item.get("isLive") or item.get("isShort"):
+                return False
+            if not 60 <= int(item.get("durationSec") or 0) <= 3 * 3600:
+                return False
+            a, b = last.get("uploaderUrl"), item.get("uploaderUrl")
+            if a and b:
+                return a.rstrip("/") == b.rstrip("/")
+            return (item.get("uploader") or "").strip().casefold() == channel
+
+        # Prefer a fresh, already ranked local feed over a stale search cache.
+        found = next((item for item in extra_candidates if matches(item)), None)
+        if found:
+            return found
+        now = time.time()
+        with self.lock:
+            hit = self.cache.get(key)
+            if hit and now - hit[0] < self.TTL_S:
+                return hit[1]
+        for query in (f"{last['base']} S{expected[0]} EP{expected[1]}", f"{last['base']} episode {expected[1]}"):
+            try:
+                found = next((item for item in self.search(query, 15) if matches(item)), None)
+            except Exception:
+                found = None
+            if found:
+                break
+        with self.lock:
+            if len(self.cache) > 500:
+                self.cache.clear()
+            self.cache[key] = (now, found)
+        return found
+
     def continue_list(self, history: dict[str, dict[str, Any]], feed_items: list[dict[str, Any]],
                       limit: int = 8, liked: set[str] = frozenset()) -> list[dict[str, Any]]:
         """"Continue" row: unfinished episodes to resume, then next episodes of finished ones."""
@@ -141,11 +186,14 @@ class SeriesFinder:
                             "views": -1, "positionMs": last["positionMs"], "kind": "video",
                             "reason": f"Continue · S{last['season']} EP{last['episode']}"})
             elif last["finished"]:
-                nxt = self.next_episode(last, feed_items)
+                strong = self.strict_next_episode(last, feed_items)
+                nxt = strong or self.next_episode(last, feed_items)
                 if nxt and nxt.get("url") not in history:
                     ep = parse_episode(nxt["title"]) or last
+                    label = "Next episode available" if strong else "Possible next episode · check source"
                     out.append({**nxt, "positionMs": 0,
-                                "reason": f"Next episode · S{ep['season']} EP{ep['episode']}"})
+                                "reason": f"{label} · S{ep['season']} EP{ep['episode']}",
+                                "episodeMatch": "strong" if strong else "review"})
             if len(out) >= limit:
                 break
         return out

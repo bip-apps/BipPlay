@@ -32,7 +32,7 @@ jobs:
       - name: Build the phone and TV apps (debug)
         run: |
           chmod +x gradlew
-          ./gradlew :app:assembleDebug :tv:assembleDebug --stacktrace
+          ./gradlew :app:assembleDebug :tv:assembleDebug :core:testDebugUnitTest --stacktrace
 
       - uses: actions/upload-artifact@v7
         with:

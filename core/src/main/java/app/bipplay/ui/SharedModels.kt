@@ -14,6 +14,7 @@ import app.bipplay.data.Settings
 import app.bipplay.data.VideoItem
 import app.bipplay.data.YouTube
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -96,35 +97,75 @@ class FeedViewModel : ViewModel() {
 
 /** Loads the "For you" recommendations (see [Recommender]). */
 class ForYouViewModel : ViewModel() {
-    var recs by mutableStateOf<List<Recommendation>>(emptyList())
+    private var recRows by mutableStateOf<List<Recommendation>>(emptyList())
+    private var recProfile by mutableStateOf<String?>(null)
+    val recs: List<Recommendation> get() =
+        if (recProfile == app.bipplay.data.Profiles.currentId) recRows else emptyList()
+    private var recJob: Job? = null
     var loading by mutableStateOf(false)
     var error by mutableStateOf<String?>(null)
     private var round = 0
     private var loadedKey: Any? = null
 
     fun refreshIfNeeded(key: Any, subs: List<String>) {
-        if (key != loadedKey) refresh(key, subs)
+        if (key != loadedKey || recProfile != app.bipplay.data.Profiles.currentId) refresh(key, subs)
     }
 
     fun refresh(key: Any?, subs: List<String>) {
         app.bipplay.data.RecEvents.newRefresh()
+        val profile = app.bipplay.data.Profiles.currentId
+        recJob?.cancel()
+        if (recProfile != profile) { recRows = emptyList(); error = null }
+        recProfile = profile
         loadedKey = key
-        round++
+        val request = ++round
         loading = true
-        viewModelScope.launch {
-            runCatching { Recommender.forYou(subs, round) }
-                .onSuccess { recs = it; error = null }
-                .onFailure { error = it.friendly() }
-            continueItems = if (Settings.serverConfigured) withContext(Dispatchers.IO) {
-                runCatching { app.bipplay.data.ServerClient.continueWatching() }.getOrDefault(emptyList())
-            } else emptyList()
-            loading = false
+        refreshEpisodes()
+        recJob = viewModelScope.launch {
+            try {
+                val found = Recommender.forYou(subs, request)
+                if (request == round && profile == app.bipplay.data.Profiles.currentId) {
+                    recRows = found; error = null
+                }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+            catch (e: Exception) {
+                if (request == round && profile == app.bipplay.data.Profiles.currentId) error = e.friendly()
+            } finally {
+                if (request == round) loading = false
+            }
         }
     }
 
     /** Series autopilot: resume / next episode (from the home server). */
-    var continueItems by mutableStateOf<List<Pair<VideoItem, String>>>(emptyList())
+    private var episodeRows by mutableStateOf<List<Pair<VideoItem, String>>>(emptyList())
+    val continueItems: List<Pair<VideoItem, String>> get() =
+        if (episodeProfile == app.bipplay.data.Profiles.current.value.id) episodeRows else emptyList()
+    private var episodeProfile: String? = null
+    private var episodeJob: Job? = null
 
-    fun hide(url: String) { recs = recs.filterNot { it.video.url == url } }
-    fun hideChannel(name: String) { recs = recs.filterNot { it.video.uploader == name } }
+    /** Quietly refresh Home's episode offers independently of the recommendation engine. */
+    fun refreshEpisodes() {
+        val profile = app.bipplay.data.Profiles.current.value
+        if (episodeProfile != profile.id) {
+            episodeJob?.cancel()
+            episodeRows = emptyList()
+            episodeProfile = profile.id
+        }
+        if (!Settings.serverConfigured || profile.isGuest) {
+            episodeJob?.cancel()
+            episodeRows = emptyList()
+            return
+        }
+        if (episodeJob?.isActive == true) return
+        episodeJob = viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching { app.bipplay.data.ServerClient.continueWatching() }.getOrNull()
+            }
+            if (app.bipplay.data.Profiles.current.value.id == profile.id && result != null)
+                episodeRows = result
+        }
+    }
+
+    fun hide(url: String) { recRows = recs.filterNot { it.video.url == url } }
+    fun hideChannel(name: String) { recRows = recs.filterNot { it.video.uploader == name } }
 }

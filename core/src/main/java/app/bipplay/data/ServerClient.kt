@@ -45,7 +45,7 @@ object ServerClient {
     }
 
     /** [askParent]: a kid's video the home server held back; a parent can allow it ("Ask a parent"). */
-    class ServerException(message: String, val askParent: Boolean = false) : IOException(message)
+    class ServerException(message: String, val askParent: Boolean = false, val proxyUnavailable: Boolean = false) : IOException(message)
 
     /** Media files on the home server (instant play): fetched with this client, so a TV on the
      *  home Wi-Fi reaches them through the LAN address like every other server call. */
@@ -82,9 +82,9 @@ object ServerClient {
         away.value = !reachable
     }
 
-    private fun execute(builder: Request.Builder): JSONObject {
+    private fun execute(builder: Request.Builder, quick: Boolean = false): JSONObject {
         val call = try {
-            client.newCall(builder.build()).execute()
+            client.newCall(builder.build()).apply { if (quick) timeout().timeout(6, TimeUnit.SECONDS) }.execute()
         } catch (e: IOException) {
             saw(ok = false)
             throw e
@@ -93,7 +93,7 @@ object ServerClient {
             val body = resp.body.string()
             // A proxy answering for a stopped server (no JSON detail) means the server is away.
             val proxyOnly = resp.code in 502..504 && runCatching { JSONObject(body).has("detail") }.getOrDefault(false).not()
-            saw(ok = !proxyOnly)
+            saw(ok = !(proxyOnly || (quick && resp.code in 502..504)))
             if (!resp.isSuccessful) {
                 val detail = runCatching { JSONObject(body).optString("detail") }.getOrNull()
                 throw ServerException(
@@ -104,6 +104,7 @@ object ServerClient {
                         else -> "Server error ${resp.code}${detail?.let { ": $it" } ?: ""}"
                     },
                     askParent = resp.code == 403 && resp.header("X-BipPlay-Kids") == "ask",
+                    proxyUnavailable = proxyOnly || (quick && resp.code in 502..504),
                 )
             }
             return JSONObject(body)
@@ -621,6 +622,7 @@ object ServerClient {
         }
         // The home's time zone: kids rules checked on this device follow home time.
         json.optString("timeZone").takeIf { it.isNotBlank() && it != "null" }?.let { Settings.homeTimeZone = it }
+        OfflineProfileAccess.noteEpoch(json.optString("pinEpoch").takeIf { it.matches(Regex("[0-9a-f]{64}")) })
         val arr = json.optJSONArray("profiles") ?: JSONArray()
         return (0 until arr.length()).map { FamilyProfile.fromJson(arr.getJSONObject(it)) } to
             json.optBoolean("parentPinSet")
@@ -707,7 +709,10 @@ object ServerClient {
         val body = json.toString().toRequestBody("application/json".toMediaType())
         val builder = request("/profiles").post(body)
         parentPin?.takeIf { p -> p.isNotEmpty() }?.let { builder.header("X-BipPlay-Parent-Pin", it) }
-        return FamilyProfile.fromJson(execute(builder))
+        val saved = FamilyProfile.fromJson(execute(builder))
+        // A newly set PIN on this device can also open it offline. Verify against the current epoch.
+        if (!newPin.isNullOrBlank()) runCatching { OfflineProfileAccess.verify(saved.id, newPin) }
+        return saved
     }
 
     fun deleteFamilyProfile(id: String, parentPin: String?) {
@@ -720,6 +725,19 @@ object ServerClient {
     fun unlockProfile(id: String, pin: String): Boolean {
         val body = JSONObject().put("pin", pin).toString().toRequestBody("application/json".toMediaType())
         return execute(request("/profiles/$id/unlock").post(body)).optBoolean("ok")
+    }
+
+    data class PinUnlock(val ok: Boolean, val authority: String?, val epoch: String?)
+
+    /** Opt-in response from new servers; older servers still work online. */
+    fun profileUnlock(id: String, pin: String): PinUnlock {
+        val body = JSONObject().put("pin", pin).toString().toRequestBody("application/json".toMediaType())
+        val builder = request("/profiles/$id/unlock")
+        val url = builder.build().url.newBuilder().addQueryParameter("offline", "true").build()
+        val result = execute(builder.url(url).post(body), quick = true)
+        return PinUnlock(result.optBoolean("ok"),
+            result.optString("authority").takeIf { it in setOf("own", "parent") },
+            result.optString("pinEpoch").takeIf { it.matches(Regex("[0-9a-f]{64}")) })
     }
 
     /** For kid profiles: allowed now? minutes left; reason when not allowed. */
@@ -765,16 +783,31 @@ object ServerClient {
     /** "Continue" row: unfinished episodes to resume, next episodes of finished series. */
     fun continueWatching(): List<Pair<VideoItem, String>> {
         val arr = execute(request("/continue")).optJSONArray("results") ?: JSONArray()
-        return (0 until arr.length()).map { arr.getJSONObject(it) }.map { it.toVideo() to it.optString("reason") }
+        return (0 until arr.length()).map { arr.getJSONObject(it) }.map {
+            val reason = it.optString("reason")
+            val label = if (it.optString("episodeMatch") == "strong") reason
+                else if (reason.startsWith("Next episode")) "Possible next episode · check source"
+                else reason
+            it.toVideo() to label
+        }
     }
 
-    /** The episode after [title], or null when it isn't an episode / none was found. */
-    fun nextEpisode(title: String, uploader: String): VideoItem? {
+    data class EpisodeDecision(val series: Boolean, val confirmed: VideoItem?, val suggestion: VideoItem?)
+
+    /** Only a server-confirmed channel/episode match can autoplay. Older servers may offer unverified matches. */
+    fun episodeDecision(title: String, uploader: String, uploaderUrl: String? = null): EpisodeDecision {
         val builder = request("/next-episode")
         val url = builder.build().url.newBuilder().addQueryParameter("title", title.take(300))
-            .addQueryParameter("uploader", uploader.take(150)).build()
-        return execute(builder.url(url)).optJSONObject("result")?.toVideo()
+            .addQueryParameter("uploader", uploader.take(150))
+            .addQueryParameter("uploaderUrl", uploaderUrl.orEmpty().take(500)).build()
+        val result = execute(builder.url(url))
+        val candidate = result.optJSONObject("result")?.toVideo()
+        val confirmed = result.optBoolean("series", false)
+        return EpisodeDecision(confirmed || candidate != null, candidate.takeIf { confirmed },
+            result.optJSONObject("suggestion")?.toVideo() ?: candidate.takeUnless { confirmed })
     }
+
+    fun nextEpisode(title: String, uploader: String): VideoItem? = episodeDecision(title, uploader).confirmed
 
     fun sync(state: JSONObject): JSONObject {
         val body = state.toString().toRequestBody("application/json".toMediaType())

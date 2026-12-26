@@ -50,6 +50,8 @@ import androidx.compose.material.icons.filled.ThumbUp
 import app.bipplay.data.LikeStore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Surface
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material.icons.filled.Cast
@@ -114,6 +116,8 @@ fun VideoScreen(
     val controller by PlayerConnection.controller.collectAsState()
     val context = LocalContext.current
     val info = vm.info
+    val nowPlaying by PlayerConnection.nowPlaying.collectAsState()
+    val currentPlayback = nowPlaying?.takeIf { it.url == url }
     var seekFeedback by remember { mutableStateOf("") }
     var seekEvents by remember { mutableIntStateOf(0) }
     LaunchedEffect(seekEvents) {
@@ -138,7 +142,10 @@ fun VideoScreen(
     LaunchedEffect(info, controller) {
         val i = info ?: return@LaunchedEffect
         if (controller != null) {
-            PlayerConnection.play(url, i.title, i.uploader, i.thumbnail)
+            // Expanding a paused mini-player must not start playback again.
+            if (controller?.currentMediaItem?.mediaId != url) {
+                PlayerConnection.play(url, i.title, i.uploader, i.thumbnail)
+            }
             // "Take back here" from a TV: continue at the TV's position.
             app.bipplay.data.RemoteLink.takeStartPosition(url)?.takeIf { it > 0 }?.let { controller?.seekTo(it) }
         }
@@ -196,16 +203,19 @@ fun VideoScreen(
         return
     }
 
+    Surface(color = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground) {
     Column(Modifier.fillMaxSize()) {
         // This toolbar is NOT layered over PlayerView: native video surfaces and
         // Android system bars cannot intercept its buttons.
         Row(
             Modifier.fillMaxWidth().statusBarsPadding()
-                .background(Color(0xFF111B36))
-                .padding(horizontal = 12.dp, vertical = 3.dp),
+                .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                .padding(horizontal = 8.dp, vertical = 0.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.End,
         ) {
+            Text("Now playing", style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
             IconButton(onClick = { UiFlags.queueVisible = true }) {
                 Icon(Icons.Default.PlaylistPlay, contentDescription = "Open playback queue",
                     tint = Color.White)
@@ -298,6 +308,24 @@ fun VideoScreen(
             if (info != null) UpNextCard(url, info, progress, openVideo,
                 Modifier.align(Alignment.TopEnd).padding(8.dp))
         }
+        if (currentPlayback != null && (currentPlayback.isBuffering || currentPlayback.error != null)) {
+            Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow)
+                .padding(horizontal = 14.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (currentPlayback.isBuffering) {
+                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(10.dp))
+                    Text("Buffering video…", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    Text("Playback interrupted", modifier = Modifier.weight(1f),
+                        color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    TextButton(onClick = {
+                        controller?.prepare()
+                        controller?.play()
+                    }) { Text("Retry") }
+                }
+            }
+        }
         if (resumeOffer && info != null) Row(
             Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.secondaryContainer)
                 .padding(horizontal = 16.dp, vertical = 2.dp),
@@ -314,8 +342,10 @@ fun VideoScreen(
             vm.error != null && vm.askParent -> AskParentPanel(url) { vm.load() }
             vm.error != null -> ErrorMessage(vm.error!!) { vm.load() }
             info == null -> Loading()
-            else -> VideoDetails(info, vm.dislikes, openVideo, openChannel)
+            else -> VideoDetails(info, vm.dislikes, openVideo, openChannel,
+                fallbackTitle = currentPlayback?.title, fallbackUploader = currentPlayback?.uploader)
         }
+    }
     }
 }
 
@@ -325,6 +355,8 @@ private fun VideoDetails(
     dislikes: Long?,
     openVideo: (String) -> Unit,
     openChannel: (String) -> Unit,
+    fallbackTitle: String? = null,
+    fallbackUploader: String? = null,
 ) {
     val context = LocalContext.current
     val subs by SubscriptionStore.subscriptions.collectAsState()
@@ -354,7 +386,9 @@ private fun VideoDetails(
     LazyColumn(Modifier.fillMaxSize()) {
         item {
             Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp)) {
-                Text(info.title, style = MaterialTheme.typography.titleLarge, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                Text(info.title.ifBlank { fallbackTitle?.takeIf { it.isNotBlank() } ?: "Video title unavailable" },
+                    style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 3, overflow = TextOverflow.Ellipsis)
                 val meta = listOfNotNull(
                     info.views.takeIf { it >= 0 }?.let { "${formatCount(it)} views" },
                     info.uploadDate,
@@ -377,7 +411,9 @@ private fun VideoDetails(
                 Avatar(info.uploaderAvatar, 40)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(info.uploader, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                    Text(info.uploader.ifBlank { fallbackUploader?.takeIf { it.isNotBlank() } ?: "Channel name unavailable" },
+                        style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (info.uploaderSubscribers >= 0) Text(
                         "${formatCount(info.uploaderSubscribers)} subscribers",
                         style = MaterialTheme.typography.bodySmall,
@@ -426,8 +462,12 @@ private fun VideoDetails(
             HorizontalDivider(Modifier.padding(top = 4.dp))
         }
         if (info.related.isNotEmpty()) item { HomeSectionTitle("Up next") }
-        items(info.related) { video ->
-            VideoRowWithMenu(video, onClick = { openVideo(video.url) })
+        items(info.related.distinctBy { it.url }, key = { it.url }) { video ->
+            VideoRowWithMenu(video, onClick = { openVideo(video.url) }, compact = true)
+        }
+        if (info.related.isEmpty()) item {
+            Text("No related videos available for this source.", modifier = Modifier.padding(16.dp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         }
     }
 
@@ -462,14 +502,14 @@ private fun androidx.compose.foundation.layout.RowScope.BigAction(
     val bg = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh
     val fg = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
     Column(
-        Modifier.weight(1f).heightIn(min = 64.dp)
-            .clip(MaterialTheme.shapes.large).background(bg)
+        Modifier.weight(1f).heightIn(min = 54.dp)
+            .clip(MaterialTheme.shapes.medium).background(bg)
             .clickable(onClick = onClick)
             .padding(vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(26.dp))
+        Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(20.dp))
         Spacer(Modifier.height(4.dp))
         Text(label, style = MaterialTheme.typography.labelLarge, color = fg, maxLines = 1)
     }
@@ -678,11 +718,12 @@ private fun UpNextCard(
     val ours = info.origin?.source == app.bipplay.sources.SourceId.OURS
     LaunchedEffect(near, queue) {
         if (!near || closed) return@LaunchedEffect
-        // The next episode is asked only with autoplay on and a home server (as the player does).
-        val episode = if (Settings.autoplay && Settings.serverConfigured && !ours) withContext(Dispatchers.IO) {
-            runCatching { app.bipplay.data.ServerClient.nextEpisode(info.title, info.uploader) }.getOrNull()
+        // Even with autoplay off, a user can choose the next episode. Uncertain matches are always manual.
+        val episode = if (Settings.serverConfigured && !ours && !app.bipplay.data.Profiles.isGuest) withContext(Dispatchers.IO) {
+            runCatching { app.bipplay.data.ServerClient.episodeDecision(info.title, info.uploader, info.uploaderUrl) }.getOrNull()
         } else null
-        pick = app.bipplay.data.UpNext.pick(queue, info.related, Settings.autoplay, ours, episode)
+        pick = app.bipplay.data.UpNext.pick(queue, info.related, Settings.autoplay, ours,
+            episode?.confirmed, episode?.suggestion, episode?.series == true)
     }
     val p = pick
     androidx.compose.animation.AnimatedVisibility(
@@ -702,10 +743,12 @@ private fun UpNextCard(
                 modifier = Modifier.width(80.dp).aspectRatio(16f / 9f).clip(MaterialTheme.shapes.small)
                     .background(Color(0xFF1F2B50)))
             Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
-                Text(if (p.playsByItself) "Up next" else "Watch next", style = MaterialTheme.typography.labelMedium,
+                Text(if (p.reviewSource) "Possible next episode" else if (p.playsByItself) "Up next" else "Watch next", style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary)
                 Text(p.video.title, style = MaterialTheme.typography.bodySmall, color = Color.White,
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (p.reviewSource) Text(p.video.uploader.ifBlank { "Check source" }, color = Color.White,
+                    style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 TextButton(onClick = {
                     closed = true
                     PlayerConnection.play(p.video.url, p.video.title, p.video.uploader, p.video.thumbnail)

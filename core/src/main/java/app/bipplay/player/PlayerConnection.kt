@@ -241,7 +241,10 @@ object PlayerConnection {
 
     fun togglePlay() {
         val c = _controller.value ?: return
-        if (c.isPlaying) c.pause() else c.play()
+        if (c.playbackState == Player.STATE_ENDED) {
+            c.seekTo(0)
+            c.play()
+        } else if (c.playWhenReady) c.pause() else c.play()
     }
 
     fun stop() {

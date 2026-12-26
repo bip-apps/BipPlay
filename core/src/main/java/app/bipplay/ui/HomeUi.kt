@@ -72,6 +72,22 @@ object HomeShelf {
         return (local + server).take(limit)
     }
 
+    /** Separate true resuming from episode offers: a possible match is never presented as confirmed. */
+    fun resumeCards(history: List<HistoryEntry>, fromServer: List<Pair<VideoItem, String>>): List<ShelfCard> =
+        continueCards(history, fromServer.filter { it.second.startsWith("Continue") })
+
+    fun episodeCards(history: List<HistoryEntry>, fromServer: List<Pair<VideoItem, String>>, strong: Boolean): List<ShelfCard> {
+        val seen = history.map { it.url }.toHashSet()
+        return fromServer.filter { (v, reason) ->
+            val isEpisode = reason.startsWith("Next episode") || reason.startsWith("Possible next episode")
+            isEpisode && (reason.startsWith("Next episode available") == strong) && seen.add(v.url)
+        }.take(4).map { (video, reason) ->
+            ShelfCard(video.url, video.title, video.thumbnail, null,
+                if (strong) reason.substringAfter(" · ", "Next episode") + " · " + video.uploader
+                else video.uploader.ifBlank { "Check source" })
+        }
+    }
+
     /** "Good evening, Sam" (no name for the shared Home profile; a plain welcome for guests). */
     fun greeting(hour: Int, name: String?, guest: Boolean = false): String {
         val part = when (hour) {
@@ -104,8 +120,8 @@ fun HomeSectionTitle(title: String, subtitle: String? = null, action: (@Composab
 
 /** The top of Home: a greeting, and one quiet button to change what you like. */
 @Composable
-fun HomeGreeting(subtitle: String, onEdit: (() -> Unit)?) {
-    val me = app.bipplay.data.Profiles.current.value
+fun HomeGreeting(subtitle: String?, onEdit: (() -> Unit)?) {
+    val me by app.bipplay.data.Profiles.current.collectAsState()
     val text = remember(me.id) {
         HomeShelf.greeting(java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY), me.name, me.isGuest)
     }
@@ -115,7 +131,7 @@ fun HomeGreeting(subtitle: String, onEdit: (() -> Unit)?) {
     ) {
         Column(Modifier.weight(1f)) {
             Text(text, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (!subtitle.isNullOrBlank()) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (onEdit != null) TextButton(onClick = onEdit) { Text("My interests") }
     }
@@ -124,7 +140,7 @@ fun HomeGreeting(subtitle: String, onEdit: (() -> Unit)?) {
 /** "Continue watching": big friendly cards in a row, with how far you got. */
 @Composable
 fun ContinueShelf(cards: List<ShelfCard>, openVideo: (String) -> Unit, title: String = "Continue watching",
-                  subtitle: String? = null) {
+                  subtitle: String? = null, compact: Boolean = false) {
     if (cards.isEmpty()) return
     Column(Modifier.fillMaxWidth()) {
         HomeSectionTitle(title, subtitle)
@@ -134,16 +150,16 @@ fun ContinueShelf(cards: List<ShelfCard>, openVideo: (String) -> Unit, title: St
         ) {
             items(cards, key = { "shelf:" + it.url }) { c ->
                 Column(
-                    Modifier.width(232.dp).clip(RoundedCornerShape(18.dp))
+                    Modifier.width(if (compact) 164.dp else 240.dp).clip(RoundedCornerShape(if (compact) 12.dp else 22.dp))
                         .background(MaterialTheme.colorScheme.surfaceContainer)
                         .clickable { openVideo(c.url) },
                 ) {
                     Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(16.dp))
                         .background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
-                        AsyncImage(c.thumbnail, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                        AsyncImage(bipThumbnail(c.thumbnail), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                         // A round play badge: "tap to carry on".
                         Box(
-                            Modifier.align(Alignment.Center).size(44.dp).clip(CircleShape).background(Color(0xCC0A1022)),
+                            Modifier.align(Alignment.Center).size(if (compact) 34.dp else 44.dp).clip(CircleShape).background(Color(0xCC0A1022)),
                             contentAlignment = Alignment.Center,
                         ) { Text("▶", color = Color.White, style = MaterialTheme.typography.titleMedium) }
                         if (c.progress != null) LinearProgressIndicator(
@@ -153,10 +169,11 @@ fun ContinueShelf(cards: List<ShelfCard>, openVideo: (String) -> Unit, title: St
                             trackColor = Color(0x66000000),
                         )
                     }
-                    Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                    Column(Modifier.padding(horizontal = if (compact) 8.dp else 12.dp, vertical = if (compact) 6.dp else 10.dp)) {
                         Text(c.title, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.titleSmall)
-                        Spacer(Modifier.height(2.dp))
+                            style = if (compact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.height(5.dp))
                         Text(c.label, maxLines = 1, overflow = TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                     }

@@ -50,6 +50,7 @@ class PlaybackProgress {
     var buffered by mutableLongStateOf(0L)
     var duration by mutableLongStateOf(0L)
     var isPlaying by mutableStateOf(false)
+    var playWhenReady by mutableStateOf(false)
     var seeking by mutableStateOf(false)
     var seekFraction by mutableFloatStateOf(0f)
 
@@ -70,6 +71,7 @@ fun rememberPlaybackProgress(controller: MediaController?, fastPolling: Boolean)
                 progress.duration = if (d == C.TIME_UNSET || d <= 0) 0L else d
             }
             progress.isPlaying = c?.isPlaying == true
+            progress.playWhenReady = c?.let { it.playWhenReady && it.playbackState != androidx.media3.common.Player.STATE_ENDED } == true
             delay(if (fastPolling) 250 else 1_000)
         }
     }
@@ -99,12 +101,11 @@ fun TransportButtons(
         // Play / pause: the big round one in the middle (owner, 2026-12-04: bigger, clearer buttons).
         IconButton(modifier = Modifier.size(64.dp).background(Color(0x33FFFFFF), androidx.compose.foundation.shape.CircleShape), onClick = {
             PlayerConnection.togglePlay()
-            progress.isPlaying = !progress.isPlaying
             onInteract()
         }) {
             Icon(
-                if (progress.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                contentDescription = if (progress.isPlaying) "Pause video" else "Play video",
+                if (progress.playWhenReady) Icons.Default.Pause else Icons.Default.PlayArrow,
+                contentDescription = if (progress.playWhenReady) "Pause video" else "Play video",
                 tint = Color.White,
                 modifier = Modifier.size(40.dp),
             )
@@ -172,7 +173,9 @@ fun SeekBar(
 @Composable
 fun MiniProgressLine(progress: PlaybackProgress, modifier: Modifier = Modifier) {
     if (progress.duration <= 0) return
-    Box(modifier.fillMaxWidth().height(3.dp).background(Color(0x55FFFFFF))) {
+    Box(modifier.fillMaxWidth().height(3.dp).background(Color(0x33FFFFFF))) {
+        Box(Modifier.fillMaxWidth((progress.buffered.toFloat() / progress.duration).coerceIn(0f, 1f))
+            .height(3.dp).background(Color(0x88FFFFFF)))
         Box(
             Modifier.fillMaxWidth(progress.fraction).height(3.dp)
                 .background(MaterialTheme.colorScheme.primary),

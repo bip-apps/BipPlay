@@ -259,7 +259,7 @@ fun BipCompanion(modifier: Modifier = Modifier, size: Int = 72, tv: Boolean = fa
                 bubble.orEmpty() + (if (action != null && !tv) "  ›" else ""),
                 style = if (tv) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
-                modifier = Modifier.widthIn(max = if (tv) 420.dp else 230.dp).shadow(4.dp, RoundedCornerShape(16.dp))
+                modifier = Modifier.widthIn(max = if (tv) 420.dp else if (size <= 40) 112.dp else 230.dp).shadow(4.dp, RoundedCornerShape(16.dp))
                     .background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(16.dp, 16.dp, 4.dp, 16.dp))
                     .then(if (action != null) Modifier.pointerInput(action) {
                         detectTapGestures(onTap = { val a = Bip.action.value; Bip.action.value = null; Bip.bubble.value = null; a?.invoke() })

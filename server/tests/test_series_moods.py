@@ -60,7 +60,7 @@ def test_continue_list_resume_and_next():
     finder = series.SeriesFinder(search)
     rows = finder.continue_list(history, feed_items=[])
     assert rows[0]["reason"] == "Continue · S2 EP5" and rows[0]["positionMs"] == 120_000
-    assert rows[1]["url"].endswith("a4") and rows[1]["reason"] == "Next episode · S1 EP4"
+    assert rows[1]["url"].endswith("a4") and rows[1]["reason"] == "Next episode available · S1 EP4"
     finder.continue_list(history, feed_items=[])
     assert len(searched) == 1                                  # cached: no second search
 
@@ -118,7 +118,7 @@ def test_continue_and_next_episode_endpoints(tmp_path, monkeypatch):
     c.post("/sync", headers=AUTH, json={"history": {"https://www.youtube.com/watch?v=e3": {
         "title": "Sultan Achour S1 EP3", "uploader": "Echourouk TV", "durationMs": 100, "positionMs": 99, "updatedAt": 7}}})
     rows = c.get("/continue", headers=AUTH).json()["results"]
-    assert rows and rows[0]["reason"] == "Next episode · S1 EP4"
+    assert rows and rows[0]["reason"] == "Next episode available · S1 EP4"
 
 
 def test_liked_episode_counts_as_watched():
@@ -127,4 +127,29 @@ def test_liked_episode_counts_as_watched():
     finder = series.SeriesFinder(lambda q, n: [v("e2", "Sultan Achour S1 EP2")])
     assert finder.continue_list(history, []) == []                        # opened at 0:00, not liked
     rows = finder.continue_list(history, [], liked={"https://www.youtube.com/watch?v=e1"})
-    assert rows[0]["url"].endswith("e2") and rows[0]["reason"] == "Next episode · S1 EP2"
+    assert rows[0]["url"].endswith("e2") and rows[0]["reason"] == "Next episode available · S1 EP2"
+
+
+def test_uncertain_episode_is_labelled_for_review():
+    history = {"https://www.youtube.com/watch?v=aaaaaaaaaaa": {
+        "title": "River Stories S1 EP1", "uploader": "Studio", "uploaderUrl": "/channel/UCstudio",
+        "positionMs": 590_000, "durationMs": 600_000, "updatedAt": 1}}
+    candidate = v("bbbbbbbbbbb", "River Stories S1 EP2", "Other")
+    finder = series.SeriesFinder(lambda q, n: [candidate])
+    [row] = finder.continue_list(history, [])
+    assert row["episodeMatch"] == "review" and row["reason"].startswith("Possible next episode")
+    assert finder.strict_next_episode(series.series_in_history(history)[0]) is None
+
+
+def test_episode_endpoint_returns_other_channel_only_as_suggestion(tmp_path, monkeypatch):
+    monkeypatch.setenv("BIPPLAY_DATA", str(tmp_path))
+    import importlib
+    import bipplay_server.main as main
+    importlib.reload(main)
+    from fastapi.testclient import TestClient
+    c = TestClient(main.app)
+    possible = v("bbbbbbbbbbb", "River Stories S1 EP2", "Other")
+    monkeypatch.setattr(main.series_finder, "search", lambda q, n: [possible])
+    data = c.get("/next-episode", params={"title": "River Stories S1 EP1", "uploader": "Studio"}, headers=AUTH).json()
+    assert data["series"] and data["result"] is None
+    assert data["suggestion"]["url"] == possible["url"]

@@ -6,6 +6,14 @@ build number: the number of commits in git. Format: [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [0.29.0] - 2026-12-26
+
+- Large, image-first home tiles and responsive profile selection; coordinated kids' themes, distinct selected and remote-focus states, subtle motion respecting system animation settings.
+- Bip Moments: an adult-profile pilot for 5-, 15-, 30- or 60-minute viewing windows, with explainable local recommendations and alternatives.
+- Previously verified profile PINs can unlock on the same device during an outage; no offline administrative permission. Cached parental protection is maintained.
+- Standalone use, cautious next-episode recommendations, budgeted prefetch and safe cleanup; TV timeline scrubbing with the remote.
+- Cancel stale search and recommendation requests, retain previous results on pagination failure, deduplicate results and improve playback recovery.
+
 - Harmonize media card shapes/spacing, metadata readability and TV type scale; distinct selected menu state and high-contrast gold remote focus, retaining the BipPlay cyan identity.
 
 - TV: return focus to the last opened shelf video when still available in the same profile and section; otherwise keep the selected menu as a fallback. No changes to content rules or playback.

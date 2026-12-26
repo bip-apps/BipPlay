@@ -36,15 +36,21 @@ object SecureStore {
         return generator.generateKey()
     }
 
-    fun put(context: Context, name: String, value: String?) {
+    fun put(context: Context, name: String, value: String?) = putInternal(context, name, value, false)
+
+    fun putDurable(context: Context, name: String, value: String?) = putInternal(context, name, value, true)
+
+    private fun putInternal(context: Context, name: String, value: String?, durable: Boolean) {
         val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (value.isNullOrEmpty()) {
-            prefs.edit().remove(name).apply()
+            val edit = prefs.edit().remove(name)
+            if (durable) check(edit.commit()) else edit.apply()
             return
         }
         val cipher = Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.ENCRYPT_MODE, key()) }
         val encrypted = cipher.iv + cipher.doFinal(value.toByteArray(Charsets.UTF_8))
-        prefs.edit().putString(name, Base64.encodeToString(encrypted, Base64.NO_WRAP)).apply()
+        val edit = prefs.edit().putString(name, Base64.encodeToString(encrypted, Base64.NO_WRAP))
+        if (durable) check(edit.commit()) else edit.apply()
     }
 
     fun get(context: Context, name: String): String? {

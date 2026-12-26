@@ -34,6 +34,8 @@ object ParentAccess {
         val checkProfile: String,
         val onAllowed: (String) -> Unit,
         val onCancel: () -> Unit,
+        val profileOnly: Boolean = false,
+        val parentOnly: Boolean = false,
     )
 
     private val _request = MutableStateFlow<Request?>(null)
@@ -145,13 +147,32 @@ object ParentAccess {
         }
     }
 
+    /** Opening an explicitly protected profile must ask, even before the server refreshes cached rules. */
+    fun askProfile(id: String, reason: String, parentOnly: Boolean = false, then: () -> Unit) {
+        val situation = situation()
+        val method = if (situation.profileIsKid || situation.profileIsGuest) ParentPolicy.lentMethod(situation)
+            else ParentPolicy.method(situation)
+        _request.value = Request(ParentPolicy.Risk.HIGH, reason, method,
+            if (parentOnly) "home" else id, { then() }, {}, profileOnly = true, parentOnly = parentOnly)
+    }
+
+    internal fun check(request: Request, pin: String): Boolean =
+        if (request.profileOnly) OfflineProfileAccess.verify(request.checkProfile, pin, request.parentOnly)
+        else ServerClient.unlockProfile(request.checkProfile, pin)
+
+    /** A profile biometric releases the stored parent PIN only after the same online/offline checks. */
+    internal fun checkedBiometric(request: Request): String? {
+        val pin = storedPin() ?: return null
+        return pin.takeIf { !request.profileOnly || check(request, pin) }
+    }
+
     /** From the gate: a PIN the home server accepted (or the fingerprint, which releases the stored one). */
     internal fun granted(pin: String) {
         val r = _request.value ?: return
         _request.value = null
         rateLimit.succeeded(); saveLimit()
         // No session on a kid's or guest's profile: the next parental thing asks again.
-        if (!Profiles.isKid && !Profiles.isGuest && !sharedDevice) session.start(pin)
+        if (!r.profileOnly && !Profiles.isKid && !Profiles.isGuest && !sharedDevice) session.start(pin)
         r.onAllowed(pin)
     }
 

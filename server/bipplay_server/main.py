@@ -73,6 +73,7 @@ from .remote import POLL_WAIT_S, RemoteHub, clean_command
 from .health import EngineHealth, Metrics, categorize, resident_bytes
 from .prefetch import PrefetchCache, Prefetcher, download, parse_hours, video_id
 from .prefetch import enabled_from_env as prefetch_enabled_from_env
+from .cache_policy import profile_candidates, playback_states, finished_for_cleanup
 from .pairing import PAGE as PAIR_PAGE, PairingCodes, pretty as pretty_code
 from .invites import Invites, app_link as invite_app_link, circle_code, fingerprint as tls_fingerprint
 from .invites import pin_applies
@@ -100,14 +101,14 @@ PROBE_MINUTES = max(5.0, float(os.environ.get("BIPPLAY_PROBE_MINUTES", "30")))
 STARTED_AT = time.time()
 # Instant play: overnight downloads of what the household will likely watch next.
 PREFETCH_ENABLED = prefetch_enabled_from_env()  # BIPPLAY_PREFETCH, or prefetch.PREFETCH_DEFAULT when unset
-PREFETCH_GB = float(os.environ.get("BIPPLAY_PREFETCH_GB", "30"))
+PREFETCH_GB = float(os.environ.get("BIPPLAY_PREFETCH_GB", "8"))
 PREFETCH_MIN_FREE_GB = float(os.environ.get("BIPPLAY_PREFETCH_MIN_FREE_GB", "20"))
 PREFETCH_HOURS = parse_hours(os.environ.get("BIPPLAY_PREFETCH_HOURS", "2-6"))
 PREFETCH_HEIGHT = int(os.environ.get("BIPPLAY_PREFETCH_HEIGHT", "1080"))
 # A second, smaller copy of each home video for phones on a slow link away from home (0 = off).
 PREFETCH_LOW_HEIGHT = int(os.environ.get("BIPPLAY_PREFETCH_LOW_HEIGHT", "720"))
-PREFETCH_MAX_PER_NIGHT = int(os.environ.get("BIPPLAY_PREFETCH_MAX_PER_NIGHT", "40"))
-PREFETCH_FEED_PER_PROFILE = int(os.environ.get("BIPPLAY_PREFETCH_FEED", "8"))
+PREFETCH_MAX_PER_NIGHT = int(os.environ.get("BIPPLAY_PREFETCH_MAX_PER_NIGHT", "12"))
+PREFETCH_FEED_PER_PROFILE = int(os.environ.get("BIPPLAY_PREFETCH_FEED", "0"))
 # Engine rules for the apps' own engine: a signed data file, fetched once a day (docs/ENGINES.md).
 RULES_ENABLED = os.environ.get("BIPPLAY_RULES", "true").lower() == "true"
 RULES_URL = os.environ.get("BIPPLAY_RULES_URL", RULES_DEFAULT_URL)
@@ -972,8 +973,12 @@ async def sync(request: Request, who_=Depends(who)):
         incoming = json.loads(body or b"{}")
     except json.JSONDecodeError:
         raise HTTPException(status_code=400, detail="invalid json")
-    before = _likes_version(ctx.store.load())
+    previous = ctx.store.load()
+    before = _likes_version(previous)
     merged = ctx.store.merge_and_save(incoming)
+    if PREFETCH_ENABLED and playback_states(merged.get("history", {}))[0] - playback_states(previous.get("history", {}))[0]:
+        # Wake maintenance, not the downloader. A protected copy remains until its signed link expires.
+        prefetcher.wake.set()
     if _likes_version(merged) != before:
         ctx.feeds.request_rebuild()  # a new like/dislike changes the "For you" feed
     return merged
@@ -1026,54 +1031,54 @@ def feed(refresh: bool = False, who_=Depends(who)):
 
 # --------------------------------------------------------------------------- instant play cache
 
+def _household_histories() -> dict[str, dict]:
+    histories = {}
+    for p in household.registry.list():
+        try:
+            _, ctx = household.context(p["id"])
+        except KeyError:
+            continue
+        histories[p["id"]] = ctx.store.load().get("history", {})
+    return histories
+
+
+def _cleanup_completed() -> set[str]:
+    return finished_for_cleanup(_household_histories(), prefetch_cache.reservations())
+
+
 def _prefetch_candidates() -> tuple[list[dict], set[str]]:
-    """Tonight's list, most wanted first (profiles take turns): next episodes, unfinished
-    videos, then the top of "For you". Also the videos everyone has finished."""
-    lists, finished = [], set()
-    week_ago_ms = (time.time() - 7 * 86400) * 1000
+    """Tonight's list, most wanted first (profiles take turns)."""
+    lists, histories = [], {}
+    now_ms = int(time.time() * 1000)
     for p in household.registry.list():
         try:
             profile, ctx = household.context(p["id"])
         except KeyError:
             continue
         state = ctx.store.load()
-        history = {u: h for u, h in state.get("history", {}).items() if not h.get("deleted")}
-        liked = {u for u, e in state.get("likes", {}).items() if not e.get("deleted") and (e.get("rating") or 1) > 0}
-        unfinished = []
-        for url, h in history.items():
-            dur, pos = h.get("durationMs") or 0, h.get("positionMs") or 0
-            if dur > 0 and pos >= dur * 0.9:
-                if (vid := video_id(url)):
-                    finished.add(vid)
-            elif 60_000 <= dur <= 3 * 3600_000 and pos >= max(30_000, dur * 0.05) \
-                    and (h.get("updatedAt") or 0) >= week_ago_ms:
-                unfinished.append({"url": url, "title": h.get("title", ""), "uploader": h.get("uploader", ""),
-                                   "durationSec": dur // 1000, "updatedAt": h.get("updatedAt") or 0,
-                                   "reason": "Continue watching"})
-        unfinished.sort(key=lambda v: -v["updatedAt"])
-        feed_items = ctx.feeds.feed().get("items", [])
-        try:
-            series = series_finder.continue_list(history, feed_items, limit=6, liked=liked)
-        except Exception as e:  # noqa: BLE001 - a failed search must not stop the night
-            log.warning("prefetch: series list failed: %s", e)
-            series = []
-        top = [{**v, "reason": v.get("reason") or "For you"} for v in feed_items
-               if v.get("kind", "video") == "video"][:PREFETCH_FEED_PER_PROFILE]
-        items = series + unfinished[:4] + top
+        histories[p["id"]] = state.get("history", {})
+        items, _ = profile_candidates(
+            histories[p["id"]], state.get("likes", {}), ctx.feeds.feed().get("items", []),
+            series_finder, now_ms, speculative=PREFETCH_FEED_PER_PROFILE,
+        )
         if profile.get("kind") == "kid":
             items = filter_for_kid(profile, items)
-        lists.append(items)
-    merged, seen = [], set()
-    for i in range(max((len(x) for x in lists), default=0)):
-        for items in lists:
-            if i < len(items) and (vid := video_id(items[i].get("url"))) and vid not in seen:
-                seen.add(vid)
-                merged.append(items[i])
-    return merged, finished - seen
+        lists.append((p["id"], items))
+    merged, seen = [], {}
+    for i in range(max((len(items) for _, items in lists), default=0)):
+        for profile_id, items in lists:
+            if i < len(items) and (vid := video_id(items[i].get("url"))):
+                if vid not in seen:
+                    seen[vid] = {**items[i], "wantedBy": []}
+                    merged.append(seen[vid])
+                if profile_id not in seen[vid]["wantedBy"]:
+                    seen[vid]["wantedBy"].append(profile_id)
+    reservations = {vid: set(item["wantedBy"]) for vid, item in seen.items()}
+    return merged, finished_for_cleanup(histories, reservations) - set(seen)
 
 
 prefetcher = Prefetcher(prefetch_cache, _prefetch_candidates, window=PREFETCH_HOURS, height=PREFETCH_HEIGHT,
-                        max_per_night=PREFETCH_MAX_PER_NIGHT, categorize=categorize,
+                        max_per_night=PREFETCH_MAX_PER_NIGHT, categorize=categorize, completed_cleanup=_cleanup_completed,
                         downloader=lambda url, root, height, ratelimit=None:
                             download(url, root, height, ratelimit, low=PREFETCH_LOW_HEIGHT))
 
@@ -1217,23 +1222,35 @@ def continue_watching(who_=Depends(who)):
     """Unfinished episodes to resume, then the next episodes of series you finished."""
     profile, ctx = who_
     state = ctx.store.load()
-    liked = {u for u, e in state.get("likes", {}).items() if not e.get("deleted") and (e.get("rating") or 1) > 0}
+    liked = {u for u, e in state.get("likes", {}).items() if not e.get("deleted") and (e.get("rating", 1) or 0) > 0}
+    disliked = {video_id(u) for u, e in state.get("likes", {}).items()
+                if not e.get("deleted") and (e.get("rating") or 0) < 0}
     items = series_finder.continue_list(state.get("history", {}), ctx.feeds.feed().get("items", []), liked=liked)
+    items = [item for item in items if video_id(item.get("url")) not in disliked or item.get("positionMs", 0) > 0]
     return {"results": catalog.enrich_dates(filter_for_kid(profile, items), limit=4, wait_s=2.0)}
 
 
 @app.get("/next-episode", dependencies=[Depends(require_token), Depends(rate_limit)])
-def next_episode(title: str, uploader: str = "", who_=Depends(who)):
+def next_episode(title: str, uploader: str = "", uploaderUrl: str = "", who_=Depends(who)):
     """What to play when an episode ends (null when the title isn't an episode)."""
     profile, ctx = who_
-    if len(title) > 300 or len(uploader) > 150:
+    if len(title) > 300 or len(uploader) > 150 or len(uploaderUrl) > 500:
         raise HTTPException(status_code=400, detail="invalid video context")
     ep = parse_episode(title)
     if not ep:
         return {"result": None}
-    found = series_finder.next_episode({**ep, "uploader": uploader}, ctx.feeds.feed().get("items", []))
-    allowed = filter_for_kid(profile, [found]) if found else []
-    return {"result": allowed[0] if allowed else None}
+    last = {**ep, "uploader": uploader, "uploaderUrl": uploaderUrl}
+    feed_items = ctx.feeds.feed().get("items", [])
+    state = ctx.store.load()
+    blocked = {video_id(u) for u, e in state.get("likes", {}).items()
+               if not e.get("deleted") and (e.get("rating") or 0) < 0}
+    found = series_finder.strict_next_episode(last, feed_items)
+    allowed = filter_for_kid(profile, [found]) if found and video_id(found.get("url")) not in blocked else []
+    if allowed:
+        return {"result": allowed[0], "series": True, "suggestion": None}
+    possible = series_finder.next_episode(last, feed_items)
+    review = filter_for_kid(profile, [possible]) if possible and video_id(possible.get("url")) not in blocked else []
+    return {"result": None, "series": True, "suggestion": review[0] if review else None}
 
 
 # --------------------------------------------------------------------------- phone <-> TV
@@ -1308,6 +1325,7 @@ def list_profiles():
         profiles.append(p)
     # lan: the server on the home Wi-Fi (served by lan-proxy): phones use it while at home.
     return {"profiles": profiles, "parentPinSet": household.registry.parent_pin_required(),
+            "pinEpoch": household.registry.pin_epoch(),
             "lan": os.environ.get("BIPPLAY_LAN_ADDRESS") or None,
             # Home time: devices check kids rules in it while the server is away.
             "timeZone": os.environ.get("TZ") or None}
@@ -1337,16 +1355,20 @@ def delete_profile(pid: str):
 
 
 @app.post("/profiles/{pid}/unlock", dependencies=[Depends(require_token), Depends(suggest_limit)])
-async def unlock_profile(pid: str, request: Request):
+async def unlock_profile(pid: str, request: Request, offline: bool = False):
     """Checks a profile's own PIN (or the parent PIN, to leave a kid profile)."""
     body = await request.body()
     try:
         pin = str((json.loads(body or b"{}") or {}).get("pin") or "")
     except json.JSONDecodeError:
         raise HTTPException(status_code=400, detail="invalid json")
-    ok = household.registry.check_pin(pid, pin)
+    ok, authority, epoch = await asyncio.to_thread(household.registry.verify_pin, pid, pin)
     if not ok:
-        time.sleep(0.5)
+        await asyncio.sleep(0.5)
+    # Only opt-in clients receive the non-secret revision and authority label.
+    # No PIN, salt, PIN hash or reusable secret leaves the server.
+    if offline:
+        return {"ok": bool(ok), "authority": authority, "pinEpoch": epoch}
     return {"ok": bool(ok)}
 
 

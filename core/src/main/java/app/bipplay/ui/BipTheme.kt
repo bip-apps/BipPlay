@@ -7,7 +7,10 @@ import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -32,7 +35,7 @@ object BipColors {
     val Success = Color(0xFF7DD3A8) // only for a confirmed positive result
     val RemoteFocus = Color(0xFFFFD54F) // focus, not service health
 
-    fun scheme(tv: Boolean): ColorScheme = darkColorScheme(
+    private fun baseScheme(tv: Boolean): ColorScheme = darkColorScheme(
         primary = Cyan,
         onPrimary = OnCyan, // dark text on the bright cyan (white was hard to read)
         primaryContainer = Color(0xFF0E4A57),
@@ -53,10 +56,10 @@ object BipColors {
         onSurfaceVariant = if (tv) Color(0xFFCBD5EA) else Color(0xFFB4BED6),
         surfaceVariant = Color(0xFF243055),
         surfaceContainerLowest = Color(0xFF070C18),
-        surfaceContainerLow = Color(0xFF111A32),
-        surfaceContainer = Color(0xFF182242),
-        surfaceContainerHigh = Color(0xFF1F2B50),
-        surfaceContainerHighest = Color(0xFF2A375F), // OFF switch track
+        surfaceContainerLow = if (tv) Color(0xFF111A32) else Color(0xFF121B2B),
+        surfaceContainer = if (tv) Color(0xFF182242) else Color(0xFF192436),
+        surfaceContainerHigh = if (tv) Color(0xFF1F2B50) else Color(0xFF223047),
+        surfaceContainerHighest = if (tv) Color(0xFF2A375F) else Color(0xFF2C3B52), // OFF switch track
         outline = if (tv) Color(0xFF9BAAC5) else Color(0xFF7D89A8), // OFF switch thumb, borders
         outlineVariant = if (tv) Color(0xFF52618A) else Color(0xFF34406A),
         inverseSurface = Color(0xFFE8ECF6),
@@ -67,6 +70,35 @@ object BipColors {
         errorContainer = Color(0xFF69302E),
         onErrorContainer = Color(0xFFFFEDEA),
     )
+
+    /** Curated bright accents on softly tinted night surfaces. Other status colors stay meaningful. */
+    private val kidThemes = mapOf(
+        "#4EE9FA" to ("Ocean" to Color(0xFF4EE9FA)),
+        "#AB8BFF" to ("Galaxy" to Color(0xFFC2AEFF)),
+        "#93E6C0" to ("Forest" to Color(0xFF93E6C0)),
+        "#FFB86B" to ("Sunset" to Color(0xFFFFC58B)),
+        "#FF6B9A" to ("Rose" to Color(0xFFFFA4C1)),
+        "#6BA8FF" to ("Sky" to Color(0xFF9DC8FF)),
+    )
+    fun kidThemeName(color: String): String = kidThemes[color]?.first ?: "Ocean"
+
+    fun scheme(tv: Boolean, kidColor: String? = null): ColorScheme {
+        val base = baseScheme(tv)
+        if (kidColor == null) return base
+        val accent = kidThemes[kidColor]?.second ?: Cyan
+        fun tint(color: Color, amount: Float) = lerp(color, accent, amount)
+        val night = tint(Night, .045f)
+        return base.copy(
+            primary = accent, onPrimary = OnCyan, surfaceTint = accent,
+            primaryContainer = tint(Night, .29f), onPrimaryContainer = tint(Text, .18f),
+            secondaryContainer = tint(Night, .32f), onSecondaryContainer = Text,
+            background = night, surface = night, surfaceContainerLowest = tint(base.surfaceContainerLowest, .04f),
+            surfaceContainerLow = tint(base.surfaceContainerLow, .08f),
+            surfaceContainer = tint(base.surfaceContainer, .10f),
+            surfaceContainerHigh = tint(base.surfaceContainerHigh, .12f),
+            surfaceContainerHighest = tint(base.surfaceContainerHighest, .14f),
+        )
+    }
 
     /** Headlines bold and friendly, titles a little heavier than Material's, body text unchanged. */
     val typography: Typography = Typography().let { t ->
@@ -112,8 +144,9 @@ object BipColors {
 /** BipPlay's theme, phone ([tv] = false) or TV. */
 @Composable
 fun BipTheme(tv: Boolean = false, content: @Composable () -> Unit) {
+    val profile by app.bipplay.data.Profiles.current.collectAsState()
     MaterialTheme(
-        colorScheme = BipColors.scheme(tv),
+        colorScheme = BipColors.scheme(tv, profile.color.takeIf { profile.isKid }),
         typography = if (tv) BipColors.tvTypography else BipColors.typography,
         shapes = BipColors.shapes,
         content = content,

@@ -42,6 +42,11 @@ object Settings {
         get() = bool("pip", true)
         set(v) = setBool("pip", v)
 
+    /** Show generous image-first cards by default. Compact browsing remains an optional local preference. */
+    var largeFeedTiles: Boolean
+        get() = bool("large_feed_tiles", true)
+        set(v) = setBool("large_feed_tiles", v)
+
     /** Leave YouTube Shorts (vertical clips of a minute or less) out of feed, search and channels. */
     var hideShorts: Boolean
         get() = bool("hide_shorts", false)

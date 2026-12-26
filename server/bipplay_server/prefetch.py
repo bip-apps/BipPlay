@@ -1,13 +1,13 @@
 """Instant play: overnight downloads of the videos the household is most likely to watch next.
 
 Each night (``BIPPLAY_PREFETCH_HOURS``, local time) the server downloads, one by one, the
-next episodes / unfinished videos / top of "For you" of every profile into
+recent unfinished videos and verified next episodes of every profile into
 ``/data/prefetch/<video id>/``: one H.264 video-only file (up to ``BIPPLAY_PREFETCH_HEIGHT``)
 and one AAC audio file, exactly the two streams the apps already merge while playing,
 so no ffmpeg is needed. ``/extract`` then answers with links to these files (signed,
 time-limited, served by ``/media``) and the video starts at once with no buffering.
 
-Space: at most ``BIPPLAY_PREFETCH_GB`` (default 30) and never below
+Space: at most ``BIPPLAY_PREFETCH_GB`` (default 8) and never below
 ``BIPPLAY_PREFETCH_MIN_FREE_GB`` free on the disk. Watched videos and videos nobody is
 likely to watch any more go first, then the least recently used.
 """
@@ -154,8 +154,9 @@ class PrefetchCache:
         except OSError:
             return 0
 
-    def room_for(self, need: int) -> bool:
-        return self.used_bytes() + need <= self.budget and self.disk_free() - need >= self.min_free
+    def room_for(self, need: int, on_disk: bool = False) -> bool:
+        # A completed temporary download already occupies disk space, but is not in the cache index.
+        return self.used_bytes() + need <= self.budget and self.disk_free() - (0 if on_disk else need) >= self.min_free
 
     def sign(self, vid: str, name: str, exp: int) -> str:
         return hmac.new(self.secret, f"{vid}/{name}/{exp}".encode(), hashlib.sha256).hexdigest()[:40]
@@ -205,7 +206,7 @@ class PrefetchCache:
             self.stats["hits"] += 1
             self._dirty_at = self._dirty_at or now
             meta = dict(e["meta"])
-        if self._dirty_at and now - self._dirty_at > 60:
+            # Persist the lease before returning signed links: a restart must not lose protection.
             self.save()
         return {**meta, "url": url, "streams": streams, "hlsUrl": None, "isLive": False,
                 "engine": "home-cache", "cached": True}
@@ -220,7 +221,7 @@ class PrefetchCache:
                     for vid, e in sorted(self.entries.items(), key=lambda kv: -kv[1]["downloadedAt"])]
 
     # ------------------------------------------------------------------ changes
-    def add(self, vid: str, src_dir: str, files: list[dict[str, Any]], meta: dict[str, Any], reason: str) -> None:
+    def add(self, vid: str, src_dir: str, files: list[dict[str, Any]], meta: dict[str, Any], reason: str, wanted_by: list[str] = ()) -> None:
         dest = os.path.join(self.root, vid)
         with self.lock:
             shutil.rmtree(dest, ignore_errors=True)
@@ -230,16 +231,45 @@ class PrefetchCache:
                 "files": files, "bytes": sum(f["size"] for f in files),
                 "height": max((f.get("height", 0) for f in video), default=0),
                 "meta": meta, "reason": reason, "downloadedAt": time.time(),
-                "lastUsedAt": 0.0, "hits": 0,
+                "lastUsedAt": 0.0, "hits": 0, "wantedBy": list(wanted_by), "wantedAt": time.time(),
             }
             self.stats["downloads"] += 1
             self.save()
+
+    def set_plan(self, items: list[dict]) -> None:
+        """Keep private, short-lived household reservations separate from the public listing."""
+        plan = {video_id(item.get("url")): list(item.get("wantedBy", [])) for item in items}
+        with self.lock:
+            for vid, entry in self.entries.items():
+                entry["wantedBy"] = plan.get(vid, [])
+                entry["wantedAt"] = time.time()
+            self.save()
+
+    def reservations(self, now: float | None = None) -> dict[str, set[str]]:
+        now = time.time() if now is None else now
+        with self.lock:
+            return {vid: set(entry.get("wantedBy", [])) for vid, entry in self.entries.items()
+                    if now - entry.get("wantedAt", 0) < 7 * 86400}
 
     def remove(self, vid: str) -> None:
         with self.lock:
             if self.entries.pop(vid, None) is not None:
                 self.stats["evicted"] += 1
             shutil.rmtree(os.path.join(self.root, vid), ignore_errors=True)
+
+    def remove_unleased(self, vid: str, now: float | None = None) -> bool:
+        """Automatic eviction never removes a file with an unexpired signed playback link."""
+        now = time.time() if now is None else now
+        with self.lock:
+            entry = self.entries.get(vid)
+            if not entry:
+                return False
+            last_used = entry.get("lastUsedAt", 0.0)
+            if last_used and now < last_used + LINK_TTL_S:
+                return False
+            self.remove(vid)
+            self.save()
+            return True
 
     def eviction_order(self, keep: dict[str, int], watched: set[str]) -> list[str]:
         """Who goes first: watched, then not wanted any more, then wanted least; oldest use first."""
@@ -250,17 +280,17 @@ class PrefetchCache:
         with self.lock:
             return sorted(self.entries, key=rank)
 
-    def make_room(self, need: int, keep: dict[str, int], watched: set[str], priority: int) -> bool:
+    def make_room(self, need: int, keep: dict[str, int], watched: set[str], priority: int, *, on_disk: bool = False) -> bool:
         """Frees space for ``need`` bytes, only removing videos less wanted than ``priority``
         (keep: video id -> position in tonight's list, lower = more wanted)."""
         for vid in self.eviction_order(keep, watched):
-            if self.room_for(need):
+            if self.room_for(need, on_disk=on_disk):
                 return True
             if vid in keep and vid not in watched and keep[vid] <= priority:
-                return False  # everything left is wanted more than the new video
-            log.info("prefetch: removing %s to make room", vid)
-            self.remove(vid)
-        return self.room_for(need)
+                continue  # do not evict a more valuable (or equally valuable) video
+            if self.remove_unleased(vid):
+                log.info("prefetch: removed an unleased copy to make room")
+        return self.room_for(need, on_disk=on_disk)
 
     def drop_stale(self, keep: dict[str, int], now: float | None = None) -> int:
         now = now or time.time()
@@ -269,8 +299,8 @@ class PrefetchCache:
             for vid, e in list(self.entries.items()):
                 used = max(e.get("lastUsedAt", 0.0), e["downloadedAt"])
                 if vid not in keep and now - used > STALE_S:
-                    self.remove(vid)
-                    gone += 1
+                    if self.remove_unleased(vid, now):
+                        gone += 1
             if gone:
                 self.save()
         return gone
@@ -356,7 +386,8 @@ class Prefetcher:
                  window: tuple[int, int] = (2, 6), height: int = 1080, max_per_night: int = 40,
                  pause_s: float = 20.0, ratelimit: int | None = None,
                  downloader: Callable[..., tuple[str, list[dict], dict]] = download,
-                 categorize: Callable[[str], str] = lambda e: "other", clock=time.localtime):
+                 categorize: Callable[[str], str] = lambda e: "other", clock=time.localtime,
+                 completed_cleanup: Callable[[], set[str]] | None = None):
         self.cache = cache
         self.candidates = candidates
         self.window = window
@@ -367,6 +398,7 @@ class Prefetcher:
         self.downloader = downloader
         self.categorize = categorize
         self.clock = clock
+        self.completed_cleanup = completed_cleanup
         self.running = False
         self.wake = threading.Event()
         self.force = False
@@ -390,9 +422,14 @@ class Prefetcher:
                 vid = video_id(it.get("url"))
                 if vid and vid not in keep:
                     keep[vid] = i
+            self.cache.set_plan(items)
             self.cache.drop_stale(keep)
             for vid in watched & set(self.cache.entries):  # finished: not needed any more
-                self.cache.remove(vid)
+                self.cache.remove_unleased(vid)
+            # A reduced budget is enforced even when tonight's list is empty. Protect active links.
+            if not self.cache.make_room(0, keep, watched, priority=-1):
+                run["stoppedBecause"] = "cache full (protected copies)"
+                return run
             for it in items:
                 vid = video_id(it.get("url"))
                 if not vid or self.cache.has(vid) or vid in watched:
@@ -424,7 +461,12 @@ class Prefetcher:
                         break
                     continue
                 size = sum(f["size"] for f in files)
-                self.cache.add(vid, folder, files, meta, it.get("reason") or "")
+                # The estimate can be wrong. Admit only if the real copy fits; no permanent over-budget cache.
+                if size > self.cache.budget or not self.cache.make_room(size, keep, watched, keep[vid], on_disk=True):
+                    shutil.rmtree(folder, ignore_errors=True)
+                    run["stoppedBecause"] = "cache full"
+                    break
+                self.cache.add(vid, folder, files, meta, it.get("reason") or "", it.get("wantedBy", []))
                 run["downloaded"] += 1
                 log.info("prefetch: %s ready (%.0f MB, %s)", vid, size / 1e6, it.get("reason") or "")
                 # Real size known now: stay within budget (may remove the least wanted).
@@ -440,6 +482,17 @@ class Prefetcher:
             self.running = False
         return run
 
+    def sweep_finished(self) -> int:
+        """Maintenance only: no network searches or new downloads. A valid link always wins."""
+        if self.completed_cleanup is None:
+            return 0
+        try:
+            done = self.completed_cleanup()
+            return sum(self.cache.remove_unleased(vid) for vid in done)
+        except Exception:
+            log.exception("prefetch: finished-copy cleanup deferred")
+            return 0
+
     def trigger(self) -> bool:
         """Run now (outside the night window too). False when a run is already going."""
         if self.running:
@@ -451,6 +504,7 @@ class Prefetcher:
     def loop(self) -> None:
         time.sleep(120)
         while True:
+            self.sweep_finished()
             now = self.clock()
             night = time.strftime("%Y-%m-%d", now) if now.tm_hour >= self.window[0] else \
                 time.strftime("%Y-%m-%d", time.localtime(time.mktime(now) - 86400))
@@ -462,6 +516,6 @@ class Prefetcher:
                 self.wake.clear()
                 self.run_once(until=(lambda: True) if forced else
                               (lambda: in_window(self.clock().tm_hour, self.window)))
-            self.wake.wait(600)
+            self.wake.wait(300)
             if not self.force:
                 self.wake.clear()

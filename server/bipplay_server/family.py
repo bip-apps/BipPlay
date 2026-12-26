@@ -172,15 +172,37 @@ class ProfileRegistry:
             return False
         return any(hmac.compare_digest(_hash_pin(pin, a["pin"]["salt"]), a["pin"]["hash"]) for a in adults)
 
+    @staticmethod
+    def _pin_epoch(profiles: list[dict[str, Any]]) -> str:
+        # Random salts change with PIN changes; no PIN value or verifier is returned to clients.
+        material = sorted((p["id"], p.get("kind", "adult"), (p.get("pin") or {}).get("salt", ""))
+                          for p in profiles)
+        return hashlib.sha256(json.dumps(material, separators=(",", ":")).encode()).hexdigest()
+
+    def pin_epoch(self) -> str:
+        return self._pin_epoch(self._all())
+
+    def verify_pin(self, pid: str, pin: str) -> tuple[bool, str | None, str]:
+        """Use one snapshot for authorization and revision; only actual matched PINs can enroll offline."""
+        profiles = self._all()
+        epoch = self._pin_epoch(profiles)
+        target = next((p for p in profiles if p["id"] == pid), None)
+        if target is None:
+            return False, None, epoch
+        adults = [p for p in profiles if p.get("kind") == "adult" and p.get("pin")]
+        def matches(profile):
+            entry = profile.get("pin")
+            return bool(entry and isinstance(pin, str) and pin.isdigit() and 4 <= len(pin) <= 8
+                        and hmac.compare_digest(_hash_pin(pin, entry["salt"]), entry["hash"]))
+        if any(matches(p) for p in adults):
+            return True, "parent", epoch
+        if matches(target):
+            return True, "own", epoch
+        # First setup has no parent PIN. Never accept arbitrary digits for a protected child profile.
+        return not adults and not target.get("pin"), None, epoch
+
     def check_pin(self, pid: str, pin: str) -> bool:
-        """The profile's own PIN, or a parent PIN. A profile without its own PIN can only be
-        unlocked with a parent PIN once one is set (e.g. leaving Kids mode)."""
-        p = self.get(pid)
-        if not p:
-            return False
-        if p.get("pin") and pin and hmac.compare_digest(_hash_pin(pin, p["pin"]["salt"]), p["pin"]["hash"]):
-            return True
-        return self.check_parent_pin(pin) if (pin or not self.parent_pin_required()) else False
+        return self.verify_pin(pid, pin)[0]
 
     def upsert(self, raw: Any) -> dict[str, Any]:
         if not isinstance(raw, dict):

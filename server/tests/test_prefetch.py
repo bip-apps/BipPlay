@@ -214,3 +214,53 @@ def test_unset_env_uses_the_default(monkeypatch):
     assert prefetch.enabled_from_env() is False
     monkeypatch.setenv("BIPPLAY_PREFETCH", "true")
     assert prefetch.enabled_from_env() is True
+
+
+
+def test_lower_budget_protects_signed_links_even_after_restart(tmp_path):
+    cache = prefetch.PrefetchCache(str(tmp_path), "s" * 32, budget_bytes=5000)
+    dl = fake_downloader()
+    p = prefetch.Prefetcher(cache, lambda: ([{"url": url(A)}, {"url": url(B)}], set()), downloader=dl, pause_s=0)
+    p.estimate = lambda it: 1100
+    assert p.run_once()["downloaded"] == 2
+    assert cache.payload(url(A))
+    cache = prefetch.PrefetchCache(str(tmp_path), "s" * 32, budget_bytes=1100)
+    p = prefetch.Prefetcher(cache, lambda: ([], set()), downloader=dl, pause_s=0)
+    assert p.run_once()["downloaded"] == 0
+    assert cache.has(A) and not cache.has(B)
+    cache.budget = 1
+    assert p.run_once()["stoppedBecause"] == "cache full (protected copies)"
+    assert cache.has(A)
+    cache.entries[A]["lastUsedAt"] = time.time() - prefetch.LINK_TTL_S - 1
+    assert p.run_once()["stoppedBecause"] == "done"
+    assert not cache.has(A) and cache.used_bytes() == 0
+
+
+def test_actual_size_cannot_exceed_budget(tmp_path):
+    cache = prefetch.PrefetchCache(str(tmp_path), "s" * 32, budget_bytes=1000)
+    dl = fake_downloader()
+    p = prefetch.Prefetcher(cache, lambda: ([{"url": url(A)}], set()), downloader=dl, pause_s=0)
+    p.estimate = lambda it: 100
+    result = p.run_once()
+    assert result["downloaded"] == 0 and result["stoppedBecause"] == "cache full"
+    assert not cache.has(A) and cache.used_bytes() == 0
+    assert not list(tmp_path.glob(".tmp-*"))
+
+
+def test_completed_cleanup_is_independent_of_night_and_never_downloads(tmp_path):
+    from bipplay_server.cache_policy import finished_for_cleanup
+    cache = prefetch.PrefetchCache(str(tmp_path), "s" * 32, budget_bytes=5000)
+    dl = fake_downloader()
+    p = prefetch.Prefetcher(cache, lambda: ([{"url": url(A), "wantedBy": ["first", "second"]}], set()),
+                           downloader=dl, pause_s=0)
+    p.estimate = lambda item: 1100
+    assert p.run_once()["downloaded"] == 1
+    h = {url(A): {"durationMs": 600_000, "positionMs": 600_000, "updatedAt": 1}}
+    histories = {"first": h, "second": {}}
+    p.completed_cleanup = lambda: finished_for_cleanup(histories, cache.reservations())
+    assert p.sweep_finished() == 0 and cache.has(A)
+    histories["second"] = h
+    assert cache.payload(url(A))
+    assert p.sweep_finished() == 0 and cache.has(A)
+    cache.entries[A]["lastUsedAt"] = time.time() - prefetch.LINK_TTL_S - 1
+    assert p.sweep_finished() == 1 and not cache.has(A) and dl.calls == [A]

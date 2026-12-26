@@ -344,3 +344,31 @@ def test_kids_time_follows_the_time_zone_with_summer_time(monkeypatch):
     # The time zone is kept when the profile is saved; unknown names are dropped.
     assert family._clean_kids({"timeZone": "America/Los_Angeles"})["timeZone"] == "America/Los_Angeles"
     assert family._clean_kids({"timeZone": "Mars/Base"})["timeZone"] is None
+
+
+def test_offline_pin_enrollment_authority_and_epoch(tmp_path):
+    reg = family.ProfileRegistry(str(tmp_path / "profiles.json"))
+    ok, authority, initial = reg.verify_pin("home", "1111")
+    assert ok and authority is None
+    kid = reg.upsert({"name": "Example child", "kind": "kid", "pin": "1234"})
+    assert not reg.check_pin(kid["id"], "9999")
+    assert reg.verify_pin(kid["id"], "1234")[1] == "own"
+    assert reg.pin_epoch() != initial
+    reg.upsert({"id": "home", "name": "Parent", "pin": "2468"})
+    ok, authority, epoch = reg.verify_pin(kid["id"], "2468")
+    assert ok and authority == "parent"
+    assert reg.verify_pin(kid["id"], "1234")[1] == "own"
+    assert not reg.verify_pin("home", "1234")[0]
+    reg.upsert({"id": "home", "color": "#AB8BFF"})
+    assert reg.pin_epoch() == epoch
+    reg.upsert({"id": "home", "pin": "8642"})
+    assert reg.pin_epoch() != epoch and not reg.verify_pin("home", "2468")[0]
+
+
+def test_offline_unlock_endpoint_opt_in(client):
+    c, _ = client
+    c.post("/profiles", headers=AUTH, json={"id": "home", "name": "Example", "pin": "1357"})
+    result = c.post("/profiles/home/unlock?offline=true", headers=AUTH, json={"pin": "1357"}).json()
+    assert result["ok"] and result["authority"] == "parent" and len(result["pinEpoch"]) == 64
+    assert result["pinEpoch"] == c.get("/profiles", headers=AUTH).json()["pinEpoch"]
+    assert set(result) == {"ok", "authority", "pinEpoch"}

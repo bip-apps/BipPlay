@@ -75,6 +75,7 @@ class PlaybackService : MediaSessionService() {
     private val skipped = mutableSetOf<Long>()
     private var ticker: Job? = null
     private var stopAfterCurrent = false
+    private val recoveryGate = PlaybackRecoveryGate()
 
     /** Stalls of the current video (elapsed-realtime ms) and the last seek, for [checkStalls]. */
     private val stalls = ArrayDeque<Long>()
@@ -108,6 +109,7 @@ class PlaybackService : MediaSessionService() {
             override fun onPlayerError(error: PlaybackException) = recover(error)
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                recoveryGate.invalidate()
                 stalls.clear()
                 mediaItem?.let { onNewItem(it) }
             }
@@ -296,11 +298,22 @@ class PlaybackService : MediaSessionService() {
         if (app.bipplay.sources.Sources.isOurs(current.mediaId)) return
         val r = Resolver.cached(current.mediaId)
         val title = current.mediaMetadata.title?.toString() ?: r?.title
-        if (title == null || !Settings.serverConfigured) return autoplayRelated()
+        if (title == null || !Settings.serverConfigured || Profiles.isGuest) return autoplayRelated()
         val uploader = current.mediaMetadata.artist?.toString() ?: r?.uploader.orEmpty()
+        val profileId = Profiles.current.value.id
         scope.launch {
-            val next = withContext(Dispatchers.IO) { runCatching { ServerClient.nextEpisode(title, uploader) }.getOrNull() }
-            if (next == null || queue.any { it.mediaId == next.url }) return@launch autoplayRelated()
+            val decision = withContext(Dispatchers.IO) {
+                runCatching { ServerClient.episodeDecision(title, uploader, r?.uploaderUrl) }.getOrNull()
+            }
+            // Do not let a slow recommendation replace a video the user has since selected.
+            if (queue.getOrNull(queueIndex)?.mediaId != current.mediaId || Profiles.current.value.id != profileId ||
+                !Settings.autoplay || stopAfterCurrent) return@launch
+            val next = decision?.confirmed
+            if (next == null || queue.any { it.mediaId == next.url }) {
+                // The user must choose a possible episode. A different channel cannot be silently played as its sequel.
+                if (decision?.series == true) return@launch
+                return@launch autoplayRelated()
+            }
             Log.i(TAG, "autoplay next episode")
             queue = queue + MediaItem.Builder().setMediaId(next.url).setMediaMetadata(
                 MediaMetadata.Builder().setTitle(next.title).setArtist(next.uploader)
@@ -533,16 +546,18 @@ class PlaybackService : MediaSessionService() {
         val lighter = stage == 0 && homeCopy && (exo.videoFormat?.height ?: 0) > 720
         smoothStage[item.mediaId] = if (lighter) 1 else 2
         Log.i(TAG, "home link too slow for this video: " + if (lighter) "lighter home copy" else "adaptive streams")
+        val ticket = recoveryGate.ticket(Profiles.currentId, item.mediaId)
         scope.launch {
             runCatching {
                 withContext(Dispatchers.IO) {
                     resolve(item, force = true, exclude = if (lighter) emptySet() else setOf(Engine.SERVER))
                 }
             }.onSuccess { fresh ->
-                if (exo.currentMediaItem?.mediaId != item.mediaId) return@onSuccess
+                if (!recoveryGate.accepts(ticket, Profiles.currentId, exo.currentMediaItem?.mediaId)) return@onSuccess
+                val intent = exo.playWhenReady
                 exo.setMediaItem(fresh, exo.currentPosition)
                 exo.prepare()
-                exo.play()
+                exo.playWhenReady = intent
                 Toast.makeText(this@PlaybackService, "Slow connection to home: switched to smoother quality",
                     Toast.LENGTH_SHORT).show()
             }.onFailure { Log.w(TAG, "no adaptive stream available: ${it.message}") }
@@ -589,14 +604,18 @@ class PlaybackService : MediaSessionService() {
             failedEngines.getOrPut(item.mediaId) { mutableSetOf() } += failed
         }
         val exclude = failedEngines[item.mediaId].orEmpty().toSet()
-        val position = exo.currentPosition
+        val ticket = recoveryGate.ticket(Profiles.currentId, item.mediaId)
         scope.launch {
             runCatching {
                 withContext(Dispatchers.IO) { resolve(item, force = true, exclude = exclude) }
             }.onSuccess { fresh ->
+                // A delayed recovery must never restart a closed video or another profile's video.
+                if (!recoveryGate.accepts(ticket, Profiles.currentId, exo.currentMediaItem?.mediaId)) return@onSuccess
+                val intent = exo.playWhenReady
+                val position = exo.currentPosition
                 exo.setMediaItem(fresh, position)
                 exo.prepare()
-                exo.play()
+                exo.playWhenReady = intent
             }
         }
     }

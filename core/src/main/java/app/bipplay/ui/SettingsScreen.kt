@@ -103,6 +103,7 @@ private val SETTINGS_INDEX = listOf(
     SettingsEntry("Clear search history", "search history delete clear erase", SettingsPage.PRIVACY),
     SettingsEntry("Keep watch history", "watch history watched privacy", SettingsPage.PRIVACY),
     SettingsEntry("Resume where I left off", "resume continue position", SettingsPage.PLAYBACK),
+    SettingsEntry("Large video tiles", "appearance feed compact list layout thumbnails cards", SettingsPage.PLAYBACK),
     SettingsEntry("Hide Shorts", "shorts short videos hide", SettingsPage.PLAYBACK),
     SettingsEntry("Ask before videos marked for viewer discretion", "age warning mature discretion", SettingsPage.PLAYBACK),
     SettingsEntry("Autoplay", "autoplay next related queue", SettingsPage.PLAYBACK),
@@ -134,6 +135,7 @@ private fun searchSettings(query: String, onTv: Boolean, phone: Boolean): List<S
     if (typed.isEmpty()) return emptyList()
     return SETTINGS_INDEX.filter { e ->
         if (e.label.contains("this TV") && !onTv) return@filter false
+        if (e.label == "Large video tiles" && onTv) return@filter false
         if ((e.label.startsWith("Open on") || e.label.startsWith("Show the tour")) && !phone) return@filter false
         val words = fold(e.label + " " + e.words + " " + e.page.title).split(Regex("[^\\p{L}\\p{N}]+"))
         typed.all { t -> words.any { it.startsWith(t) } }
@@ -181,7 +183,7 @@ fun SettingsScreen(openFamily: (() -> Unit)? = null, openTour: (() -> Unit)? = n
             when (page) {
                 SettingsPage.FAMILY -> FamilyPage(openFamily, openSharedOutside, onTv)
                 SettingsPage.PRIVACY -> PrivacyPage()
-                SettingsPage.PLAYBACK -> PlaybackPage()
+                SettingsPage.PLAYBACK -> PlaybackPage(onTv)
                 SettingsPage.SERVER -> ServerPage()
                 SettingsPage.ENGINES -> Group(null) { VideoEnginesSection() }
                 SettingsPage.HELP -> HelpPage(openTour, autoCheck = start == "help", openPage = { pageName = it.name })
@@ -299,7 +301,11 @@ private fun PrivacyPage() {
 }
 
 @Composable
-private fun PlaybackPage() {
+private fun PlaybackPage(onTv: Boolean) {
+    if (!onTv) Group("Appearance") {
+        Toggle("Large video tiles", "Full-width pictures and big resume cards. Turn off for a compact feed.",
+            Settings.largeFeedTiles) { Settings.largeFeedTiles = it }
+    }
     Group("Videos") {
         Toggle("Resume where I left off", null, Settings.resumePlayback) { Settings.resumePlayback = it }
         Toggle("Hide Shorts", "In feed, search and channels", Settings.hideShorts) { Settings.hideShorts = it }

@@ -27,6 +27,7 @@ import app.bipplay.data.Friendly
 import app.bipplay.data.Profiles
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material3.Icon
@@ -137,7 +138,12 @@ fun VideoRow(
     progress: Float? = null,
     /** Why this video is recommended, e.g. "Because you like Science". */
     reason: String? = null,
+    compact: Boolean = false,
 ) {
+    if (compact) {
+        CompactVideoRow(video, onClick, showUploader, onLongClick, progress, reason)
+        return
+    }
     // Full-width, media-first cards, with readable metadata and touch targets.
     Column(
         Modifier
@@ -161,7 +167,7 @@ fun VideoRow(
                 .background(MaterialTheme.colorScheme.surfaceContainerLow),
         ) {
             AsyncImage(
-                model = video.thumbnail,
+                model = bipThumbnail(video.thumbnail),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
@@ -246,6 +252,70 @@ fun VideoRow(
                     tint = MaterialTheme.colorScheme.primary,
                 )
             }
+        }
+    }
+}
+
+/** Phone list card: readable at narrow widths, with an explicit actions button. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun CompactVideoRow(
+    video: VideoItem,
+    onClick: () -> Unit,
+    showUploader: Boolean,
+    onLongClick: (() -> Unit)?,
+    progress: Float?,
+    reason: String?,
+) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)
+            .clip(MaterialTheme.shapes.medium)
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .combinedClickable(
+                onClick = {
+                    PlayerConnection.play(video.url, video.title, video.uploader, video.thumbnail)
+                    onClick()
+                },
+                onLongClick = onLongClick,
+            ).padding(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.weight(0.88f).aspectRatio(16f / 9f)
+            .clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.surfaceContainer)) {
+            AsyncImage(bipThumbnail(video.thumbnail), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            if (video.durationSec > 0) Text(
+                formatDuration(video.durationSec),
+                style = MaterialTheme.typography.labelSmall,
+                color = Color.White,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp)
+                    .background(Color(0xCC0A1022), RoundedCornerShape(5.dp))
+                    .padding(horizontal = 5.dp, vertical = 2.dp),
+            )
+            if (progress != null && progress > 0f) LinearProgressIndicator(
+                progress = { progress.coerceIn(0f, 1f) },
+                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp),
+            )
+        }
+        Column(Modifier.weight(1.12f).padding(start = 10.dp)) {
+            Text(video.title.ifBlank { "Untitled video" }, style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            val sourceLabel = app.bipplay.sources.Sources.label(video.source)
+            val author = listOfNotNull(video.uploader.takeIf { showUploader && it.isNotBlank() && it != sourceLabel }, sourceLabel)
+                .joinToString(" · ")
+            if (author.isNotBlank()) Text(author, style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val details = listOfNotNull(video.views.takeIf { it >= 0 }?.let { formatCount(it) + " views" },
+                video.uploadedText?.takeIf { it.isNotBlank() }).joinToString(" · ")
+            if (details.isNotBlank()) Text(details, style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val explanation = listOfNotNull(reason, video.note).joinToString(" · ")
+            if (explanation.isNotBlank()) Text(explanation, style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        IconButton(onClick = onLongClick ?: { PlayerConnection.enqueue(video) }) {
+            Icon(if (onLongClick != null) Icons.Default.MoreHoriz else Icons.Default.PlaylistAdd,
+                contentDescription = if (onLongClick != null) "Video actions" else "Add to playback queue",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

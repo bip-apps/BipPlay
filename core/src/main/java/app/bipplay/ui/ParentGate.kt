@@ -6,14 +6,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import app.bipplay.data.ParentAccess
 import app.bipplay.data.ParentPolicy
-import app.bipplay.data.ServerClient
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private const val TAG = "ParentGate"
 
@@ -32,6 +36,7 @@ fun ParentGateHost() {
     // Bumped by "Use fingerprint" on the PIN pad: shows the prompt again.
     var attempt by remember(r) { mutableIntStateOf(0) }
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
 
     if (!usePin && biometric) {
         LaunchedEffect(r, attempt) {
@@ -48,8 +53,13 @@ fun ParentGateHost() {
                 if (strongOnly) builder.setNegativeButton("Use the PIN", context.mainExecutor) { _, _ -> usePin = true }
                 builder.build().authenticate(android.os.CancellationSignal(), context.mainExecutor,
                     object : android.hardware.biometrics.BiometricPrompt.AuthenticationCallback() {
-                        override fun onAuthenticationSucceeded(result: android.hardware.biometrics.BiometricPrompt.AuthenticationResult) =
-                            ParentAccess.grantedByBiometric()
+                        override fun onAuthenticationSucceeded(result: android.hardware.biometrics.BiometricPrompt.AuthenticationResult) {
+                            scope.launch {
+                                val pin = withContext(Dispatchers.IO) { runCatching { ParentAccess.checkedBiometric(r) }.getOrNull() }
+                                if (ParentAccess.request.value !== r) return@launch
+                                if (pin != null) ParentAccess.granted(pin) else usePin = true
+                            }
+                        }
                         // Cancelled, too many tries, no sensor: the PIN pad instead (it always works).
                         override fun onAuthenticationError(code: Int, message: CharSequence) {
                             Log.i(TAG, "fingerprint not used (code $code)")
@@ -63,12 +73,12 @@ fun ParentGateHost() {
         }
         return
     }
-    PinDialog(
-        title = "Parent PIN",
+    key(r) { PinDialog(
+        title = if (r.profileOnly && !r.parentOnly) "Profile PIN" else "Parent PIN",
         reason = r.reason,
         onDismiss = { ParentAccess.cancelled() },
-        check = { pin -> ServerClient.unlockProfile(r.checkProfile, pin) },
-        onSuccess = { pin -> ParentAccess.granted(pin) },
+        check = { pin -> ParentAccess.check(r, pin) },
+        onSuccess = { pin -> if (ParentAccess.request.value === r) ParentAccess.granted(pin) },
         onFingerprint = if (biometric) ({ usePin = false; attempt++ }) else null,
-    )
+    ) }
 }

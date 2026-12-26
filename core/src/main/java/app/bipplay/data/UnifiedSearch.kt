@@ -96,7 +96,11 @@ object UnifiedSearch {
     private fun refusedByServer(e: Throwable?) = e is KidsGuard.NotForKids && !e.askParent ||
         (e is ServerClient.ServerException && !e.askParent && e.message.orEmpty().contains("something else"))
 
-    suspend fun search(query: String, filter: SearchFilter): Result = withContext(Dispatchers.IO) {
+    suspend fun search(
+        query: String,
+        filter: SearchFilter,
+        onPrimary: suspend (List<ResultItem>) -> Unit = {},
+    ): Result = withContext(Dispatchers.IO) {
         val kid = Profiles.isKid
         if (kid && KidsSearch.harmful(query) != null) {
             // Tells the parents as a refused search would (best effort), never an error for the kid.
@@ -107,6 +111,13 @@ object UnifiedSearch {
             val yt = if (filter.includesYouTube) async { runCatching { YouTube.search(query) } } else null
             val src = if (filter.sources.isNotEmpty()) async { runCatching { sources(query, filter.sources, kid) } } else null
             val ytRes = yt?.await()
+            // For adults only: deliver useful primary results while remaining sources are still
+            // loading. Kids always wait for the combined safety decision before anything is shown.
+            if (!kid && src != null) {
+                val primary = ytRes?.getOrNull()?.items.orEmpty()
+                    .filterNot { it is ResultItem.Video && it.item.held }
+                if (primary.isNotEmpty()) onPrimary(primary)
+            }
             val srcRes = src?.await()
             if (kid && (refusedByServer(ytRes?.exceptionOrNull()) || srcRes?.getOrNull()?.refused == true)) {
                 return@coroutineScope Result(emptyList(), null, somethingElse("Let's look for something else!"))

@@ -5,6 +5,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -70,6 +72,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.clip
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import app.bipplay.ui.BipMoments
+import app.bipplay.ui.MomentPick
+import app.bipplay.ui.bipThumbnail
 import androidx.compose.ui.draw.scale
 import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.platform.LocalContext
@@ -82,6 +89,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.selected as semanticSelected
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -93,6 +102,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.ui.PlayerView
+import androidx.media3.common.Player
+import app.bipplay.player.TvSeekPolicy
 import coil3.compose.AsyncImage
 import app.bipplay.ui.EmptyMessage
 import app.bipplay.ui.ErrorMessage
@@ -224,7 +235,7 @@ fun TvApp() {
         }
         return
     }
-    if (picking && everyone.size > 1) {
+    if (picking && (everyone.size > 1 || everyone.any { it.hasPin })) {
         WhoIsWatching(
             onDone = { picking = false; section = TvSection.FOR_YOU; playing = null },
             onSettings = { picking = false; section = TvSection.SETTINGS; playing = null },
@@ -351,8 +362,8 @@ private fun TvMenuItem(label: String, icon: ImageVector, selected: Boolean, onFo
             .clip(MaterialTheme.shapes.medium)
             .background(
                 when {
+                    selected -> MaterialTheme.colorScheme.primary
                     focused -> MaterialTheme.colorScheme.surfaceContainerHigh
-                    selected -> MaterialTheme.colorScheme.primaryContainer
                     else -> Color.Transparent
                 },
             )
@@ -363,7 +374,7 @@ private fun TvMenuItem(label: String, icon: ImageVector, selected: Boolean, onFo
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val tint = if (focused) MaterialTheme.colorScheme.onSurface else if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+        val tint = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
         Icon(icon, null, tint = tint)
         Spacer(Modifier.width(14.dp))
         Text(label, color = tint, style = MaterialTheme.typography.titleMedium,
@@ -388,10 +399,11 @@ private fun TvVideoCard(
     focusModifier: Modifier = Modifier,
 ) {
     var focused by remember { mutableStateOf(false) }
+    val focusScale by animateFloatAsState(if (focused) 1.07f else 1f, tween(170), label = "tvCardFocus")
     Column(
         Modifier
             .width(width)
-            .scale(if (focused) 1.1f else 1f)
+            .scale(focusScale)
             .zIndex(if (focused) 1f else 0f)
             .then(focusModifier)
             .onFocusChanged { focused = it.isFocused }
@@ -408,7 +420,7 @@ private fun TvVideoCard(
                 .background(Color.Black),
         ) {
             AsyncImage(
-                model = video.thumbnail, contentDescription = null,
+                model = bipThumbnail(video.thumbnail), contentDescription = null,
                 contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
             )
             if (video.durationSec > 0) {
@@ -556,6 +568,18 @@ private fun TvForYou(play: (String) -> Unit, openInterests: () -> Unit, vm: ForY
     val subs by SubscriptionStore.subscriptions.collectAsState()
     val urls = subs.map { it.url }
     val history by HistoryStore.history.collectAsState()
+    val me by Profiles.current.collectAsState()
+    LaunchedEffect(me.id) {
+        while (true) { vm.refreshEpisodes(); delay(120_000) }
+    }
+    val cards = remember(history, vm.continueItems) { app.bipplay.ui.HomeShelf.resumeCards(history, vm.continueItems) }
+    val ready = remember(history, vm.continueItems) { app.bipplay.ui.HomeShelf.episodeCards(history, vm.continueItems, true) }
+    val possible = remember(history, vm.continueItems) { app.bipplay.ui.HomeShelf.episodeCards(history, vm.continueItems, false) }
+    fun shelf(title: String, cards: List<app.bipplay.ui.ShelfCard>) = TvShelf(title, cards.map { c ->
+        VideoItem(c.url, c.title, c.label, null, c.thumbnail, 0, -1, null, null)
+    }, cards.associate { it.url to (it.progress ?: 0f) })
+    val episodeShelves = listOf(shelf("Continue watching", cards), shelf("Your next episode is here", ready),
+        shelf("Possible next episodes · check the channel", possible))
     val watched = TvShelf("Recently watched", history.take(20).map {
         VideoItem(it.url, it.title, it.uploader, null, it.thumbnail, it.durationMs / 1000, -1, null, null)
     }, history.associate { it.url to if (it.durationMs > 0) (it.positionMs.toFloat() / it.durationMs).coerceIn(0f, 1f) else 0f }, emptyMessage = "Watch a video and it will appear here.")
@@ -576,12 +600,21 @@ private fun TvForYou(play: (String) -> Unit, openInterests: () -> Unit, vm: ForY
         return
     }
     val key = Triple(interests.subtopics, interests.custom, interests.languages)
-    LaunchedEffect(key, urls) { vm.refreshIfNeeded(key to urls, urls) }
+    LaunchedEffect(me.id, key, urls) { vm.refreshIfNeeded(key to urls, urls) }
+    val moment: @Composable () -> Unit = {
+        if (!me.isKid && !me.isGuest) BipMoments(me.id,
+            vm.recs.map { MomentPick(it.video, it.reason) }, vm.continueItems,
+            history.filter { it.durationMs > 0 && it.positionMs >= it.durationMs * .9 }.map { it.url }.toSet(),
+            openVideo = { TvPlaybackContext.video = it; play(it.url) },
+            modifier = Modifier.padding(horizontal = 36.dp).widthIn(max = 740.dp))
+    }
     if (vm.recs.isEmpty()) {
-        TvShelves(listOf(watched,
+        TvShelves(episodeShelves + listOf(watched,
             TvShelf("Suggested for you", emptyList(), emptyMessage = if (vm.loading) "Preparing your suggestions…" else vm.error ?: "Add more interests to find videos."),
             TvShelf("Popular in your interests · last 30 days", popular, emptyMessage = "Waiting for recent videos with verified dates and view counts.")),
             play, header = {
+                TvGreeting()
+                moment()
                 if (vm.error != null) Button(onClick = { vm.refresh(key to urls, urls) },
                     modifier = Modifier.padding(horizontal = 36.dp)) { Text("Retry suggestions") }
             })
@@ -596,22 +629,16 @@ private fun TvForYou(play: (String) -> Unit, openInterests: () -> Unit, vm: ForY
     val shelves by Recommender.moodShelves.collectAsState()
     val byUrl = recs.associateBy { it.video.url }
     val moods = shelves.map { s -> TvShelf(s.title, s.urls.mapNotNull { byUrl[it]?.video }.take(20), tracked = true) }
-    // Continue watching: started here (with how far), then the series autopilot's next episodes.
-    val cards = remember(history, vm.continueItems) { app.bipplay.ui.HomeShelf.continueCards(history, vm.continueItems) }
-    val continueShelf = TvShelf("Continue watching", cards.map { c ->
-        VideoItem(c.url, c.title, c.label, null, c.thumbnail, 0, -1, null, null)
-    }, cards.associate { it.url to (it.progress ?: 0f) })
     // Free & open to watch (NASA, Blender films, Archive, Commons, PeerTube), with source and licence.
-    val me by app.bipplay.data.Profiles.current.collectAsState()
     var free by remember(me.id) { mutableStateOf<List<app.bipplay.ui.ShelfCard>>(emptyList()) }
     LaunchedEffect(me.id) { free = app.bipplay.ui.FreeAndOpen.cards(me.isKid, me.id) }
     val freeShelf = TvShelf("Free & open to watch", free.map { c ->
         VideoItem(c.url, c.title, c.label, null, c.thumbnail, 0, -1, null, null)
     })
-    TvShelves(listOf(continueShelf, TvShelf("Suggested for you", recs.take(15).map { it.video }, tracked = true, emptyMessage = "Preparing your suggestions…")) +
+    TvShelves(episodeShelves + listOf(TvShelf("Suggested for you", recs.take(15).map { it.video }, tracked = true, emptyMessage = "Preparing your suggestions…")) +
         listOf(freeShelf) + moods + listOf(watched,
         TvShelf("Popular in your interests · last 30 days", popular.withoutShortsIfHidden(), emptyMessage = "Waiting for recent videos with verified dates and view counts.")) + byReason, play,
-        header = { TvGreeting() })
+        header = { TvGreeting(); moment() })
 }
 
 @Composable
@@ -963,21 +990,12 @@ private fun TvSearch(play: (String) -> Unit, onMenu: () -> Unit) {
 
 
 /**
- * Down opens the player panel (progress, controls, suggestions) like on YouTube: at once while the controls are hidden,
- * or from the bottom row of the controls. Otherwise Down moves through the controls as usual.
- */
-private fun opensRelated(view: PlayerView?): Boolean {
-    if (view == null || !view.isControllerFullyVisible) return true
-    val focused = view.findFocus() ?: return true
-    return android.view.FocusFinder.getInstance().findNextFocus(view, focused, android.view.View.FOCUS_DOWN) == null
-}
-
-/**
  * Player panel shown with Down: title, progress with times, -10 s / play-pause / +10 s / next,
- * then suggestions. Focus starts on play/pause; Down again moves into the suggestions.
+ * then suggestions. Focus starts on the seek timeline; Down moves to controls and suggestions.
  */
 @Composable
 private fun TvPlayerPanel(
+    url: String,
     title: String,
     controller: androidx.media3.session.MediaController?,
     related: List<VideoItem>,
@@ -994,19 +1012,35 @@ private fun TvPlayerPanel(
     var position by remember { mutableStateOf(0L) }
     var duration by remember { mutableStateOf(0L) }
     var playing by remember { mutableStateOf(false) }
-    LaunchedEffect(controller) {
+    var canSeek by remember { mutableStateOf(false) }
+    var buffered by remember { mutableStateOf(0L) }
+    var buffering by remember { mutableStateOf(false) }
+    LaunchedEffect(controller, url) {
         while (true) {
             controller?.let {
-                position = it.currentPosition.coerceAtLeast(0)
-                duration = it.duration.takeIf { d -> d > 0 } ?: 0L
-                playing = it.isPlaying
+                val sameVideo = it.currentMediaItem?.mediaId == url
+                position = if (sameVideo) it.currentPosition.coerceAtLeast(0) else 0L
+                duration = if (sameVideo) it.duration.takeIf { d -> d > 0 } ?: 0L else 0L
+                playing = sameVideo && it.playWhenReady
+                canSeek = sameVideo && duration > 0L && it.isCurrentMediaItemSeekable &&
+                    it.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)
+                buffered = if (sameVideo) it.bufferedPosition.coerceAtLeast(0) else 0L
+                buffering = sameVideo && it.playbackState == Player.STATE_BUFFERING
             }
             delay(500)
         }
     }
     val queue by PlayerConnection.queue.collectAsState()
     val hasNext = queue.dropWhile { !it.current }.size > 1
-    fun seekBy(ms: Long) = controller?.let { it.seekTo((it.currentPosition + ms).coerceIn(0, duration.takeIf { d -> d > 0 } ?: Long.MAX_VALUE)) }
+    fun seekTo(target: Long) {
+        controller?.let {
+            if (it.currentMediaItem?.mediaId == url && it.isCurrentMediaItemSeekable &&
+                it.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM) && it.duration > 0) {
+                it.seekTo(target.coerceIn(0, it.duration))
+            }
+        }
+    }
+    fun seekBy(ms: Long) { controller?.let { seekTo(it.currentPosition + ms) } }
     Column(
         modifier.fillMaxWidth()
             .background(androidx.compose.ui.graphics.Brush.verticalGradient(
@@ -1017,22 +1051,11 @@ private fun TvPlayerPanel(
             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 36.dp))
         if (!credit.isNullOrBlank()) Text(credit, color = Color(0xCCFFFFFF), style = MaterialTheme.typography.bodySmall,
             maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 36.dp))
-        Row(Modifier.fillMaxWidth().padding(horizontal = 36.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            Text(clockText(position), color = Color.White, style = MaterialTheme.typography.labelLarge)
-            LinearProgressIndicator(
-                progress = { if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f },
-                modifier = Modifier.weight(1f).padding(horizontal = 14.dp).height(5.dp),
-                color = MaterialTheme.colorScheme.primary,
-                trackColor = Color(0x55FFFFFF),
-            )
-            Text(if (duration > 0) clockText(duration) else "--:--", color = Color.White,
-                style = MaterialTheme.typography.labelLarge)
-        }
+        TvTimeline(url, position, duration, buffered, canSeek, buffering, focus, ::seekTo)
         Row(Modifier.padding(horizontal = 30.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             TvControlButton(Icons.Default.Replay10, "Back 10 seconds") { seekBy(-10_000) }
             TvControlButton(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow,
-                if (playing) "Pause" else "Play", Modifier.focusRequester(focus)) {
+                if (playing) "Pause" else "Play") {
                 PlayerConnection.togglePlay(); playing = !playing
             }
             TvControlButton(Icons.Default.Forward10, "Forward 10 seconds") { seekBy(10_000) }
@@ -1073,6 +1096,79 @@ private fun TvPlayerPanel(
                 Button(onClick = onRetry) { Text("Try again") }
             }
         }
+    }
+}
+
+/** The timeline owns focus and stores a pending position, not a series of expensive seeks. */
+@Composable
+private fun TvTimeline(url: String, position: Long, duration: Long, buffered: Long,
+                       canSeek: Boolean, buffering: Boolean, focus: FocusRequester,
+                       onSeek: (Long) -> Unit) {
+    var focused by remember(url) { mutableStateOf(false) }
+    var preview by remember(url) { mutableStateOf<Long?>(null) }
+    val shown = (preview ?: position).coerceIn(0, duration.coerceAtLeast(0))
+    val progress = if (duration > 0) (shown.toDouble() / duration).toFloat() else 0f
+    val loaded = if (duration > 0) (buffered.toDouble() / duration).toFloat().coerceIn(0f, 1f) else 0f
+    LaunchedEffect(canSeek) { if (!canSeek) preview = null }
+
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 30.dp, vertical = 6.dp)
+            .focusRequester(focus)
+            .onFocusChanged { state -> focused = state.isFocused; if (!focused) preview = null }
+            .onPreviewKeyEvent { event ->
+                val key = event.nativeKeyEvent
+                val direction = when (key.keyCode) {
+                    android.view.KeyEvent.KEYCODE_DPAD_LEFT -> -1
+                    android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> 1
+                    else -> 0
+                }
+                when {
+                    canSeek && direction != 0 -> {
+                        if (key.action == android.view.KeyEvent.ACTION_DOWN)
+                            preview = TvSeekPolicy.target(preview ?: position, duration, direction, key.repeatCount)
+                        true
+                    }
+                    key.keyCode in listOf(android.view.KeyEvent.KEYCODE_DPAD_CENTER,
+                        android.view.KeyEvent.KEYCODE_ENTER, android.view.KeyEvent.KEYCODE_NUMPAD_ENTER) -> {
+                        if (key.action == android.view.KeyEvent.ACTION_DOWN && key.repeatCount == 0) {
+                            preview?.let { target -> if (canSeek) onSeek(target) }
+                            preview = null
+                        }
+                        true
+                    }
+                    else -> false // Up/Down still move focus; Back cancels via the panel's BackHandler.
+                }
+            }
+            .semantics {
+                contentDescription = "Playback timeline"
+                stateDescription = if (canSeek) "Position ${clockText(shown)} of ${clockText(duration)}" else "Seeking unavailable"
+            }
+            .focusable()
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (focused) MaterialTheme.colorScheme.surfaceContainerHigh else Color(0x22FFFFFF))
+            .border(if (focused) 2.dp else 1.dp,
+                if (focused) TvFocusRing else Color(0x55FFFFFF), RoundedCornerShape(12.dp))
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(clockText(shown), color = Color.White, style = MaterialTheme.typography.labelLarge)
+            Box(Modifier.weight(1f).padding(horizontal = 14.dp).height(12.dp)
+                .clip(RoundedCornerShape(8.dp)).background(Color(0x44FFFFFF))) {
+                Box(Modifier.fillMaxWidth(loaded).fillMaxHeight().background(Color(0x77777788)))
+                Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).fillMaxHeight()
+                    .background(MaterialTheme.colorScheme.primary))
+            }
+            Text(if (duration > 0) clockText(duration) else "--:--", color = Color.White,
+                style = MaterialTheme.typography.labelLarge)
+        }
+        Text(when {
+            !canSeek -> if (buffering) "Buffering… · seeking will be available when ready" else "Seeking unavailable for this video"
+            buffering -> if (preview != null) "Jump to ${clockText(shown)} · OK to confirm" else "Buffering… · use Left / Right to choose a position"
+            preview != null -> "Jump to ${clockText(shown)} · OK to confirm · Back to cancel"
+            focused -> "Left / Right to move · Hold to go faster · OK to jump"
+            else -> "Select timeline to jump to any point"
+        }, color = if (focused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
     }
 }
 
@@ -1344,8 +1440,8 @@ private fun TvPlayer(url: String, onClose: () -> Unit, onRelated: (String) -> Un
         else { PlayerConnection.stop(); onClose() }
     }
     var lastKey by remember { mutableStateOf(0L) }
-    LaunchedEffect(showRelated, lastKey) {
-        if (showRelated) {
+    LaunchedEffect(showRelated, lastKey, watchOn) {
+        if (showRelated && !watchOn) {
             delay(12_000)
             showRelated = false
         }
@@ -1354,7 +1450,8 @@ private fun TvPlayer(url: String, onClose: () -> Unit, onRelated: (String) -> Un
         val key = event.nativeKeyEvent
         if (showRelated) lastKey = android.os.SystemClock.uptimeMillis()
         if (!showRelated && key.action == android.view.KeyEvent.ACTION_DOWN &&
-            key.keyCode == android.view.KeyEvent.KEYCODE_DPAD_DOWN && opensRelated(playerView)) {
+            (key.keyCode == android.view.KeyEvent.KEYCODE_DPAD_DOWN ||
+                (key.keyCode == android.view.KeyEvent.KEYCODE_DPAD_CENTER && playerView?.isControllerFullyVisible != true))) {
             showRelated = true
             true
         } else false
@@ -1368,8 +1465,9 @@ private fun TvPlayer(url: String, onClose: () -> Unit, onRelated: (String) -> Un
                     isFocusable = true
                     isFocusableInTouchMode = true
                     setOnKeyListener { _, code, event ->
-                        if (!showRelated && code == android.view.KeyEvent.KEYCODE_DPAD_DOWN &&
-                            event.action == android.view.KeyEvent.ACTION_DOWN && opensRelated(this)) {
+                        if (!showRelated && event.action == android.view.KeyEvent.ACTION_DOWN &&
+                            (code == android.view.KeyEvent.KEYCODE_DPAD_DOWN ||
+                                (code == android.view.KeyEvent.KEYCODE_DPAD_CENTER && !isControllerFullyVisible))) {
                             showRelated = true; true
                         } else false
                     }
@@ -1389,6 +1487,7 @@ private fun TvPlayer(url: String, onClose: () -> Unit, onRelated: (String) -> Un
         // Nothing is drawn over the video while watching. Down shows progress, controls and
         // suggestions together (like YouTube on TV); Back or 12 s without a key hides them.
         if (showRelated) TvPlayerPanel(
+            url = url,
             title = info?.title ?: TvPlaybackContext.video?.takeIf { it.url == url }?.title.orEmpty(),
             controller = controller,
             related = related,

@@ -130,6 +130,7 @@ object Profiles {
 
     fun init(context: Context) {
         appContext = context.applicationContext
+        OfflineProfileAccess.init(appContext)
         val p = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         chosenOnThisDevice = p.getBoolean("chosen", false)
         runCatching { p.getString("current", null)?.let { _current.value = FamilyProfile.fromJson(JSONObject(it)) } }
@@ -139,6 +140,8 @@ object Profiles {
                 _all.value = (0 until arr.length()).map { FamilyProfile.fromJson(arr.getJSONObject(it)) }
             }
         }
+        // Cached parent protection must survive a reboot before the server becomes reachable.
+        _parentPinSet.value = p.getBoolean("parentPinSet", false) || _all.value.any { !it.isKid && it.hasPin }
     }
 
     /** Loads the household's profiles from the home server (keeps the cached list offline). */
@@ -202,6 +205,7 @@ object Profiles {
         if (!::appContext.isInitialized) return
         appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putBoolean("chosen", chosenOnThisDevice)
+            .putBoolean("parentPinSet", _parentPinSet.value)
             .putString("current", _current.value.toJson().toString())
             .putString("all", JSONArray(_all.value.map { it.toJson() }).toString())
             .apply()

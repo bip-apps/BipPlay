@@ -71,6 +71,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.FileOpen
 import androidx.compose.material.icons.filled.ThumbDown
 import androidx.compose.material.icons.filled.ThumbUp
@@ -107,6 +108,7 @@ import app.bipplay.player.PlayerConnection
 import app.bipplay.data.VideoItem
 import app.bipplay.data.YouTube
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import org.json.JSONObject
 
 /** Feed = "For you" (recommendations from the user's interests) or "Following" (subscriptions). */
@@ -118,27 +120,47 @@ fun FeedScreen(
     openInterests: () -> Unit = {},
 ) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    val compactCards = !app.bipplay.data.Settings.largeFeedTiles
     Column(Modifier.fillMaxSize()) {
-        PrimaryTabRow(selectedTabIndex = tab) {
-            Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("For you") })
-            Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Following") })
+        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 5.dp)
+            .clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .clickable(onClick = openSearch).padding(horizontal = 14.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.Search, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.width(12.dp))
+            Text("Search videos, channels or paste a link", style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        if (tab == 0) ForYouFeed(openVideo, openInterests, openSearch, openFollowing = { tab = 1 })
-        else FollowingFeed(openVideo, openSearch, openChannels)
+        PrimaryTabRow(selectedTabIndex = tab) {
+            listOf("For you", "Following").forEachIndexed { i, label ->
+                val active = tab == i
+                Tab(selected = active, onClick = { tab = i },
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (active) MaterialTheme.colorScheme.primaryContainer else Color.Transparent),
+                    selectedContentColor = MaterialTheme.colorScheme.primary,
+                    unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    text = { Text(label, fontWeight = if (active) FontWeight.Bold else FontWeight.Normal) })
+            }
+        }
+        Box(Modifier.weight(1f).fillMaxWidth().bipEntrance(tab)) {
+            if (tab == 0) ForYouFeed(openVideo, openInterests, openSearch, openFollowing = { tab = 1 }, compactCards = compactCards)
+            else FollowingFeed(openVideo, openSearch, openChannels, compactCards = compactCards)
+        }
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ForYouFeed(openVideo: (String) -> Unit, openInterests: () -> Unit, openSearch: () -> Unit,
-                       openFollowing: () -> Unit, vm: ForYouViewModel = viewModel()) {
+                       openFollowing: () -> Unit, compactCards: Boolean, vm: ForYouViewModel = viewModel()) {
     val interests by InterestStore.state.collectAsState()
     val subs by SubscriptionStore.subscriptions.collectAsState()
     val urls = subs.map { it.url }
     val hasInterests = interests.subtopics.isNotEmpty() || interests.custom.isNotEmpty()
 
     // Kids don't pick interests: their feed comes from their channels.
-    if (!hasInterests && !app.bipplay.data.Profiles.isKid) {
+    if (!hasInterests && !app.bipplay.data.Profiles.isKid && !app.bipplay.data.Settings.serverConfigured) {
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -165,36 +187,58 @@ private fun ForYouFeed(openVideo: (String) -> Unit, openInterests: () -> Unit, o
     }
 
     val key = Triple(interests.subtopics, interests.custom, interests.languages)
-    LaunchedEffect(key, urls) { vm.refreshIfNeeded(key to urls, urls) }
     val suggestions by Recommender.suggestions.collectAsState()
     val shelves by Recommender.moodShelves.collectAsState()
     var mood by rememberSaveable { mutableStateOf<String?>(null) }
     val history by app.bipplay.data.HistoryStore.history.collectAsState()
-    val continueCards = remember(history, vm.continueItems) { HomeShelf.continueCards(history, vm.continueItems) }
+    val me by app.bipplay.data.Profiles.current.collectAsState()
+    LaunchedEffect(me.id, key, urls) { vm.refreshIfNeeded(key to urls, urls) }
+    LaunchedEffect(me.id) {
+        while (true) { vm.refreshEpisodes(); delay(120_000) }
+    }
+    val continueCards = remember(history, vm.continueItems) { HomeShelf.resumeCards(history, vm.continueItems) }
+    val readyEpisodes = remember(history, vm.continueItems) { HomeShelf.episodeCards(history, vm.continueItems, strong = true) }
+    val possibleEpisodes = remember(history, vm.continueItems) { HomeShelf.episodeCards(history, vm.continueItems, strong = false) }
 
     PullToRefreshBox(
         isRefreshing = vm.loading && vm.recs.isNotEmpty(),
         onRefresh = { vm.refresh(key to urls, urls) },
         modifier = Modifier.fillMaxSize(),
     ) {
-        when {
-            vm.recs.isEmpty() && vm.loading -> Loading()
-            vm.recs.isEmpty() && vm.error != null -> ErrorMessage(vm.error!!) { vm.refresh(key to urls, urls) }
-            vm.recs.isEmpty() -> EmptyMessage("Nothing found yet. Pull down to refresh, or add more interests.")
-            else -> LazyColumn(Modifier.fillMaxSize(), state = rememberRememberedListState("feed")) {
-                // A calm start (owner, 2026-12-04): a greeting, then what you were watching, then new things.
-                item {
-                    HomeGreeting(
-                        subtitle = if (app.bipplay.data.Profiles.isKid) "Videos picked for you"
-                            else "Picked for you · pull down for more",
-                        onEdit = openInterests.takeIf { !app.bipplay.data.Profiles.isKid },
-                    )
+        LazyColumn(Modifier.fillMaxSize(), state = rememberRememberedListState("feed")) {
+                item(key = "greeting") {
+                    HomeGreeting(subtitle = null, onEdit = if (!me.isKid) openInterests else null)
                 }
                 if (app.bipplay.data.Profiles.isKid) item { KidStars() }
                 // Continue watching: started on this device (with how far), and the series autopilot (next episode).
-                if (continueCards.isNotEmpty()) item(key = "continue-shelf") { ContinueShelf(continueCards, openVideo) }
+                if (continueCards.isNotEmpty()) item(key = "continue-shelf") { ContinueShelf(continueCards, openVideo, compact = compactCards) }
+                if (readyEpisodes.isNotEmpty()) item(key = "ready-episodes") {
+                    ContinueShelf(readyEpisodes, openVideo, title = "Your next episode is here",
+                        subtitle = "From the series you were watching", compact = compactCards)
+                }
+                if (!me.isKid && !me.isGuest) item(key = "bip-moments") {
+                    BipMoments(me.id, vm.recs.withoutHiddenShorts().map { MomentPick(it.video, it.reason) },
+                        vm.continueItems, history.filter { it.durationMs > 0 && it.positionMs >= it.durationMs * .9 }.map { it.url }.toSet(),
+                        openVideo = { openVideo(it.url) }, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
+                }
+                if (possibleEpisodes.isNotEmpty()) item(key = "possible-episodes") {
+                    ContinueShelf(possibleEpisodes, openVideo, title = "Possible next episodes",
+                        subtitle = "Check the channel before watching", compact = compactCards)
+                }
                 items(suggestions, key = { "suggest:" + it.label }) { s -> SuggestionCard(s) }
-                item(key = "picked-title") { HomeSectionTitle("Picked for you", "Because of what you like and watch") }
+                item(key = "picked-title") {
+                    HomeSectionTitle("Picked for you")
+                }
+                if (vm.recs.isEmpty()) item(key = "feed-status") {
+                    when {
+                        vm.loading -> Loading()
+                        vm.error != null -> ErrorMessage(vm.error!!) { vm.refresh(key to urls, urls) }
+                        else -> Column(Modifier.padding(16.dp)) {
+                            Text("Nothing new yet", style = MaterialTheme.typography.titleMedium)
+                            TextButton(onClick = { vm.refresh(key to urls, urls) }) { Text("Refresh") }
+                        }
+                    }
+                }
                 // Mood chips: All · 😌 Chill · 🎓 Learn · ... (from the home server's feed)
                 if (shelves.isNotEmpty()) item {
                     Row(
@@ -213,10 +257,9 @@ private fun ForYouFeed(openVideo: (String) -> Unit, openInterests: () -> Unit, o
                 }
                 // Six picks, then the free & open shelf (legal sources), then the rest of the picks.
                 val picks = vm.recs.withoutHiddenShorts().filter { mood == null || it.mood == mood }
-                items(picks.take(6), key = { it.video.url }) { rec -> RecommendedRow(rec, openVideo, vm) }
+                items(picks.take(6), key = { it.video.url }) { rec -> RecommendedRow(rec, openVideo, vm, compactCards) }
                 item(key = "free-and-open") { FreeAndOpenShelf(openVideo) }
-                items(picks.drop(6), key = { it.video.url }) { rec -> RecommendedRow(rec, openVideo, vm) }
-            }
+                items(picks.drop(6), key = { it.video.url }) { rec -> RecommendedRow(rec, openVideo, vm, compactCards) }
         }
     }
 }
@@ -446,8 +489,8 @@ private fun RateBar(video: VideoItem, onDisliked: () -> Unit) {
         SyncManager.schedule(delayMs = 5_000)
     }
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 14.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 6.dp),
+        horizontalArrangement = Arrangement.End,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RateButton(
@@ -467,19 +510,12 @@ private fun RateBar(video: VideoItem, onDisliked: () -> Unit) {
 
 @Composable
 private fun RateButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, active: Boolean, onClick: () -> Unit) {
-    val colors = if (active) androidx.compose.material3.ButtonDefaults.filledTonalButtonColors(
-        containerColor = MaterialTheme.colorScheme.primary,
-        contentColor = MaterialTheme.colorScheme.onPrimary,
-    ) else androidx.compose.material3.ButtonDefaults.filledTonalButtonColors()
-    androidx.compose.material3.FilledTonalButton(
-        onClick = onClick,
-        colors = colors,
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 20.dp, vertical = 12.dp),
-        modifier = Modifier.height(52.dp),
-    ) {
-        Icon(icon, contentDescription = null, modifier = Modifier.size(26.dp))
-        Spacer(Modifier.width(10.dp))
-        Text(label, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+    TextButton(onClick = onClick) {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp),
+            tint = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.width(5.dp))
+        Text(label, style = MaterialTheme.typography.labelMedium,
+            color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
     }
 }
 
@@ -496,7 +532,7 @@ private fun List<Recommendation>.withoutHiddenShorts(): List<Recommendation> {
 
 /** A recommendation card; long press: add to queue, not interested, don't recommend channel. */
 @Composable
-private fun RecommendedRow(rec: Recommendation, openVideo: (String) -> Unit, vm: ForYouViewModel) {
+private fun RecommendedRow(rec: Recommendation, openVideo: (String) -> Unit, vm: ForYouViewModel, compactCards: Boolean) {
     var menu by remember { mutableStateOf(false) }
     var save by remember { mutableStateOf(false) }
     if (save) SaveToPlaylistDialog(rec.video) { save = false }
@@ -508,6 +544,7 @@ private fun RecommendedRow(rec: Recommendation, openVideo: (String) -> Unit, vm:
                 onClick = { RecEvents.opened(rec.video.url); openVideo(rec.video.url) },
                 onLongClick = { menu = true },
                 reason = rec.reason,
+                compact = compactCards,
             )
             RateBar(rec.video, onDisliked = { vm.hide(rec.video.url) })
         }
@@ -528,7 +565,7 @@ private fun RecommendedRow(rec: Recommendation, openVideo: (String) -> Unit, vm:
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun FollowingFeed(openVideo: (String) -> Unit, openSearch: () -> Unit, openChannels: () -> Unit, vm: FeedViewModel = viewModel()) {
+private fun FollowingFeed(openVideo: (String) -> Unit, openSearch: () -> Unit, openChannels: () -> Unit, compactCards: Boolean, vm: FeedViewModel = viewModel()) {
     val subs by SubscriptionStore.subscriptions.collectAsState()
     val urls = subs.map { it.url }
     LaunchedEffect(urls) { vm.refreshIfNeeded(urls) }
@@ -592,6 +629,7 @@ private fun FollowingFeed(openVideo: (String) -> Unit, openSearch: () -> Unit, o
                     VideoRowWithMenu(
                         video,
                         onClick = { openVideo(video.url) },
+                        compact = compactCards,
                     )
                 }
             }

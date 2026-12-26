@@ -123,11 +123,12 @@ fun VideoRowWithMenu(
     showUploader: Boolean = true,
     progress: Float? = null,
     extra: List<Pair<String, () -> Unit>> = emptyList(),
+    compact: Boolean = false,
 ) {
     var menu by remember { mutableStateOf(false) }
     var save by remember { mutableStateOf(false) }
     Box {
-        VideoRow(video, onClick = onClick, showUploader = showUploader, onLongClick = { menu = true }, progress = progress)
+        VideoRow(video, onClick = onClick, showUploader = showUploader, onLongClick = { menu = true }, progress = progress, compact = compact)
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             DropdownMenuItem(text = { Text("Add to queue") }, onClick = { menu = false; PlayerConnection.enqueue(video) })
             DropdownMenuItem(text = { Text("Save to playlist") }, onClick = { menu = false; save = true })

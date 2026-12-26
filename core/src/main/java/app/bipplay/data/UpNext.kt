@@ -17,7 +17,7 @@ object UpNext {
     const val SHOW_MS = 12_000L
     const val MIN_VIDEO_MS = 60_000L
 
-    data class Pick(val video: VideoItem, val playsByItself: Boolean)
+    data class Pick(val video: VideoItem, val playsByItself: Boolean, val reviewSource: Boolean = false)
 
     fun showNow(positionMs: Long, durationMs: Long): Boolean =
         durationMs >= MIN_VIDEO_MS && positionMs >= durationMs - SHOW_MS
@@ -29,6 +29,8 @@ object UpNext {
         autoplay: Boolean,
         ours: Boolean,
         episode: VideoItem? = null,
+        possibleEpisode: VideoItem? = null,
+        recognizedSeries: Boolean = false,
     ): Pick? {
         if (ours) return null
         queue.dropWhile { !it.current }.drop(1).firstOrNull()?.let { q ->
@@ -36,6 +38,12 @@ object UpNext {
         }
         val played = queue.map { it.url }.toSet()
         if (autoplay && episode != null && episode.url !in played) return Pick(episode, playsByItself = true)
+        if (recognizedSeries) {
+            if (episode != null && episode.url !in played) return Pick(episode, playsByItself = false)
+            if (possibleEpisode != null && possibleEpisode.url !in played) return Pick(possibleEpisode, false, reviewSource = true)
+            // Explicit suggestion only; playback service will not autoplay a generic related video for this series.
+            return related.firstOrNull { it.url !in played && it.durationSec != 0L }?.let { Pick(it, false) }
+        }
         val firstRelated = related.firstOrNull { it.url !in played && it.durationSec != 0L } ?: return null
         return Pick(firstRelated, playsByItself = autoplay)
     }

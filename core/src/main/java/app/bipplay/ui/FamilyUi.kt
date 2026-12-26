@@ -3,11 +3,16 @@ package app.bipplay.ui
 import app.bipplay.data.ParentPolicy as P
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings as SettingsGear
@@ -16,6 +21,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -23,9 +29,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -42,11 +50,13 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -54,13 +64,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -125,14 +144,19 @@ fun PinDialog(title: String, onDismiss: () -> Unit, check: suspend (String) -> B
         if (pin.length < 4 || busy) return
         // 5 wrong tries: a minute's wait, growing (the home server slows down wrong PINs too).
         app.bipplay.data.ParentAccess.rateLimit.message()?.let { error = it; pin = ""; return }
+        val submitted = pin
         busy = true
         scope.launch {
-            val ok = runCatching { withContext(Dispatchers.IO) { check(pin) } }.getOrElse {
-                error = "Home server unreachable: ${it.friendly()}"; null
+            val ok = try { withContext(Dispatchers.IO) { check(submitted) } }
+            catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+            catch (e: Exception) {
+                error = if (e is app.bipplay.data.OfflineProfileAccess.Unavailable)
+                    e.message else e.friendly()
+                null
             }
             busy = false
             when (ok) {
-                true -> { app.bipplay.data.ParentAccess.rateLimit.succeeded(); onSuccess(pin) }
+                true -> { app.bipplay.data.ParentAccess.rateLimit.succeeded(); onSuccess(submitted) }
                 false -> {
                     app.bipplay.data.ParentAccess.wrongPin()
                     error = app.bipplay.data.ParentAccess.rateLimit.message() ?: "Wrong PIN"; pin = ""
@@ -156,6 +180,7 @@ fun PinDialog(title: String, onDismiss: () -> Unit, check: suspend (String) -> B
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(4.dp)) {
                             row.forEach { key ->
                                 PinKey(key) {
+                                    if (busy) return@PinKey
                                     error = null
                                     when (key) {
                                         "⌫" -> pin = pin.dropLast(1)
@@ -218,79 +243,97 @@ fun WhoIsWatching(
     val onTv = remember { context.getSystemService(android.app.UiModeManager::class.java)?.currentModeType ==
         android.content.res.Configuration.UI_MODE_TYPE_TELEVISION }
     val parentPin by Profiles.parentPinSet.collectAsState()
+    val away by ServerClient.away.collectAsState()
     val everyoneNow by Profiles.all.collectAsState()
-    fun guarded(p: FamilyProfile) = onTv && Settings.tvGuardGrownUps && parentPin && !p.isKid && !p.isGuest &&
+    fun guarded(p: FamilyProfile) = onTv && Settings.tvGuardGrownUps && parentPin && !p.isKid &&
         everyoneNow.any { it.isKid }
     fun pick(p: FamilyProfile) {
         val leavingKid = current.isKid && p.id != current.id
         when {
-            // Leaving a kid's profile: the parent gate (the PIN; on a parent's phone also the parent's fingerprint).
-            leavingKid -> app.bipplay.data.ParentAccess.ask(P.Risk.HIGH,
-                "Leaving ${current.name}'s profile needs a parent", checkProfile = current.id) {
+            leavingKid || guarded(p) -> app.bipplay.data.ParentAccess.askProfile(
+                p.id, if (leavingKid) "Leaving ${current.name}'s profile needs a parent"
+                else "Grown-ups' and Guest profiles on this TV need a parent", parentOnly = true) {
                 Profiles.switchTo(p); onDone()
             }
-            // A profile with its own PIN (or a grown-up's on a TV with kids): the same gate, checked against that
-            // profile (its own PIN or a parent PIN, as the server does). On a parent's phone: the fingerprint.
-            p.hasPin || guarded(p) -> app.bipplay.data.ParentAccess.ask(P.Risk.HIGH,
-                if (p.hasPin) "Opening ${p.name}'s profile needs its PIN" else "Grown-ups' profiles on this TV need a parent",
-                checkProfile = p.id) {
+            p.hasPin -> app.bipplay.data.ParentAccess.askProfile(
+                p.id, "Opening ${p.name}'s profile needs its PIN") {
                 Profiles.switchTo(p); onDone()
             }
             else -> { Profiles.switchTo(p); onDone() }
         }
     }
 
+    val ambientAccent = parseColor(current.color)
+    val ambient = remember(current.id) { Animatable(0f) }
+    LaunchedEffect(ambient) { ambient.animateTo(1f, tween(1700, easing = FastOutSlowInEasing)) }
     Box(
         Modifier.fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Color(0xFF0A1022), Color(0xFF1A1745), Color(0xFF0A1022))))
+            .background(Brush.verticalGradient(listOf(Color(0xFF101A35), Color(0xFF11172E), Color(0xFF080E1C))))
+            .drawBehind {
+                val pulse = ambient.value
+                drawRect(Brush.radialGradient(
+                    listOf(ambientAccent.copy(alpha = .12f + .08f * pulse), Color.Transparent),
+                    center = Offset(size.width * (.25f + .25f * pulse), size.height * .20f),
+                    radius = size.minDimension.coerceAtLeast(1f) * .90f))
+            }
             // The page covers the app: taps on empty space must not reach what is behind it.
             .pointerInput(Unit) { detectTapGestures { } },
     ) {
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 40.dp),
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                .padding(horizontal = if (onTv) 40.dp else 16.dp, vertical = if (onTv) 32.dp else 22.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
+            verticalArrangement = if (onTv) Arrangement.Center else Arrangement.Top,
         ) {
-            Text("BipPlay", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary, letterSpacing = 2.sp)
-            Spacer(Modifier.height(18.dp))
-            Text(greeting, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.height(4.dp))
-            Text("Who's watching?", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold,
-                color = Color.White)
-            if (!current.isKid) UpdateBanner(Modifier.padding(top = 20.dp))
-            Spacer(Modifier.height(32.dp))
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally),
-                verticalArrangement = Arrangement.spacedBy(18.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                profiles.filter { !it.isGuest }.forEach { p ->
-                    val subtitle = when {
-                        p.isKid -> (if (p.stars > 0) "⭐ ${p.stars} · " else "") + "Kids" + (p.age?.let { " · $it" } ?: "")
-                        p.hasPin -> "🔒 PIN"
-                        else -> null
+            Text("BipPlay", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold,
+                color = BipColors.Cyan, letterSpacing = 1.8.sp)
+            Spacer(Modifier.height(if (onTv) 14.dp else 12.dp))
+            Text(greeting, style = MaterialTheme.typography.titleMedium,
+                color = Color(0xFFBCC8E2), textAlign = TextAlign.Center)
+            Spacer(Modifier.height(3.dp))
+            Text("Who's watching?", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.ExtraBold,
+                color = Color.White, textAlign = TextAlign.Center)
+            if (!current.isKid) UpdateBanner(Modifier.padding(top = 12.dp))
+            Spacer(Modifier.height(if (onTv) 24.dp else 22.dp))
+            // Real tiles, not small avatar buttons. Keep the full touch/focus target on every device.
+            BoxWithConstraints(Modifier.widthIn(max = if (onTv) 1240.dp else 840.dp).fillMaxWidth(),
+                contentAlignment = Alignment.Center) {
+                val spec = ProfileTileLayout.calculate(maxWidth.value, onTv, LocalDensity.current.fontScale)
+                val gap = spec.gap.dp
+                val realProfiles = profiles.filter { !it.isGuest }
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(gap, Alignment.CenterHorizontally),
+                    verticalArrangement = Arrangement.spacedBy(gap),
+                    maxItemsInEachRow = spec.columns,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    realProfiles.forEachIndexed { index, p ->
+                        key(p.id) {
+                            val subtitle = when {
+                                p.isKid -> (if (p.stars > 0) "⭐ ${p.stars} · " else "") + "Kids" + (p.age?.let { " · $it" } ?: "")
+                                p.hasPin -> "🔒 PIN"
+                                else -> null
+                            }
+                            ProfileTile(p, p.name, subtitle, p.id == current.id, index,
+                                spec.width.dp, onTv, onClick = { pick(p) })
+                        }
                     }
-                    ProfileTile(p.name, subtitle, isCurrent = p.id == current.id, onClick = { pick(p) }) { highlighted ->
-                        ProfileAvatar(p, 84.dp, highlighted = highlighted)
-                    }
-                }
-                ProfileTile("Guest", "Private", isCurrent = current.isGuest, onClick = { pick(FamilyProfile.GUEST) }) { highlighted ->
-                    ProfileAvatar(FamilyProfile.GUEST, 84.dp, highlighted = highlighted)
-                }
-                if (onAddProfile != null && !current.isKid && Settings.serverConfigured) {
-                    ProfileTile("Add profile", null, isCurrent = false, onClick = onAddProfile) { highlighted ->
-                        Box(
-                            Modifier.size(84.dp).clip(CircleShape)
-                                .border(if (highlighted) 4.dp else 2.dp, Color.White.copy(alpha = if (highlighted) 1f else 0.4f), CircleShape),
-                            contentAlignment = Alignment.Center,
-                        ) { Text("+", fontSize = 40.sp, color = Color.White.copy(alpha = 0.85f)) }
+                    ProfileTile(FamilyProfile.GUEST, "Guest", "Private", current.isGuest, realProfiles.size,
+                        spec.width.dp, onTv, onClick = { pick(FamilyProfile.GUEST) })
+                    if (onAddProfile != null && !current.isKid && Settings.serverConfigured) {
+                        ProfileTile(null, "Add profile", null, false, realProfiles.size + 1,
+                            spec.width.dp, onTv, onClick = onAddProfile)
                     }
                 }
             }
+            if (Settings.serverConfigured && away) {
+                Text("Home server unavailable · use profiles already verified on this device",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
+                    style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 12.dp))
+            }
             if (!Settings.serverConfigured) {
                 Spacer(Modifier.height(24.dp))
-                Text("Set up the home server in Settings to add family profiles.",
+                Text("Standalone mode · search and watch without a home server. Connect one for family sharing and sync.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
                 // Phones: a family member can bring this phone into the circle with one scan or a code.
                 if (!onTv && app.bipplay.data.FamilyInvite.pending.collectAsState().value == null) {
@@ -300,7 +343,7 @@ fun WhoIsWatching(
                     OutlinedButton(onClick = { joining = true }) { Text("Join a circle") }
                 }
             }
-            Spacer(Modifier.height(36.dp))
+            Spacer(Modifier.height(if (onTv) 24.dp else 18.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 // Settings can change rules, so a kid profile doesn't get the button here.
                 if (onSettings != null && !current.isKid) {
@@ -315,7 +358,7 @@ fun WhoIsWatching(
             if (showStartToggle) {
                 Spacer(Modifier.height(20.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Open BipPlay on this page", style = MaterialTheme.typography.bodyMedium,
+                    Text("Ask who’s watching at startup", modifier = Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.width(12.dp))
                     androidx.compose.material3.Switch(checked = askAtStart, onCheckedChange = {
@@ -329,34 +372,96 @@ fun WhoIsWatching(
 
 }
 
-/** One choice on "Who's watching?": works with touch and with a TV remote (focus = highlighted). */
+/** A large, animated, profile-colored tile with one accessible touch/remote target. */
 @Composable
 private fun ProfileTile(
+    profile: FamilyProfile?,
     name: String,
     subtitle: String?,
     isCurrent: Boolean,
+    order: Int,
+    width: Dp,
+    onTv: Boolean,
     onClick: () -> Unit,
-    avatar: @Composable (highlighted: Boolean) -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
-    Column(
-        Modifier.width(104.dp).clip(RoundedCornerShape(18.dp))
-            .background(if (focused) Color.White.copy(alpha = 0.10f) else Color.Transparent)
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = when { pressed -> .975f; focused && onTv -> 1.035f; else -> 1f },
+        animationSpec = tween(180, easing = FastOutSlowInEasing), label = "profileFocus",
+    )
+    val entrance = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        // One quiet entrance; no perpetual movement or delayed access to the tile.
+        entrance.animateTo(1f, tween(320, delayMillis = (order.coerceAtMost(6) * 38), easing = FastOutSlowInEasing))
+    }
+    val accent = if (profile == null) BipColors.Violet else parseColor(profile.color)
+    val shape = RoundedCornerShape(if (onTv) 25.dp else 24.dp)
+    val artSize = (width.value * .55f).coerceIn(62f, if (onTv) 110f else 100f).dp
+    val minHeight = (width.value * 1.10f).coerceAtLeast(if (onTv) 224f else 198f).dp
+    val top = lerp(Color(0xFF17253B), accent, if (isCurrent || focused) .29f else .16f)
+    val bottom = lerp(Color(0xFF101A2B), accent, .055f)
+    val line = when { focused -> BipColors.RemoteFocus; isCurrent -> accent; else -> accent.copy(alpha = .36f) }
+    Box(
+        Modifier.width(width).heightIn(min = minHeight)
+            .graphicsLayer {
+                scaleX = scale; scaleY = scale
+                alpha = .65f + entrance.value * .35f
+                translationY = (1f - entrance.value) * 10.dp.toPx()
+            }
+            .clip(shape)
+            .background(Brush.verticalGradient(listOf(top, bottom)))
+            .border(if (focused || isCurrent) 3.dp else 1.dp, line, shape)
             .onFocusChanged { focused = it.isFocused }
-            .clickable(onClick = onClick)
-            .padding(vertical = 10.dp, horizontal = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+            .semantics { selected = isCurrent }
+            .clickable(interactionSource = interaction, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 14.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        avatar(focused || isCurrent)
-        Spacer(Modifier.height(8.dp))
-        Text(name, style = MaterialTheme.typography.titleSmall, color = Color.White, maxLines = 1,
-            fontWeight = if (focused || isCurrent) FontWeight.Bold else FontWeight.Normal,
-            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-        subtitle?.let {
-            Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1)
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            val artShape = RoundedCornerShape(if (onTv) 26.dp else 22.dp)
+            Box(
+                Modifier.size(artSize).graphicsLayer {
+                    if (profile?.isKid == true) {
+                        val lift = kotlin.math.sin(entrance.value * Math.PI).toFloat()
+                        translationY = -5.dp.toPx() * lift
+                        rotationZ = 4f * lift
+                    }
+                }.clip(artShape)
+                    .background(if (profile == null)
+                        Brush.verticalGradient(listOf(lerp(top, accent, .24f), bottom))
+                    else Brush.linearGradient(listOf(lerp(accent, Color.White, .25f), accent)))
+                    .border(if (profile == null) 2.dp else 1.dp, Color.White.copy(alpha = .42f), artShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                when {
+                    profile == null -> Text("+", fontSize = (artSize.value * .55f).sp,
+                        fontWeight = FontWeight.Medium, color = accent)
+                    profile.isGuest -> androidx.compose.material3.Icon(
+                        androidx.compose.material.icons.Icons.Default.Person, contentDescription = null,
+                        tint = Color(0xFF071526), modifier = Modifier.size(artSize * .55f))
+                    !profile.avatar.isNullOrBlank() -> Text(profile.avatar, fontSize = (artSize.value * .50f).sp)
+                    else -> Text(profile.initial, fontWeight = FontWeight.ExtraBold,
+                        fontSize = (artSize.value * .45f).sp, color = Color(0xFF071526))
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Text(name, style = MaterialTheme.typography.titleLarge, color = Color.White, maxLines = 2,
+                fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis)
+            if (subtitle != null) {
+                Spacer(Modifier.height(3.dp))
+                Text(subtitle, style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFFD5E2F8), maxLines = 2, textAlign = TextAlign.Center,
+                    overflow = TextOverflow.Ellipsis)
+            }
+            if (isCurrent) {
+                Spacer(Modifier.height(5.dp))
+                Text("✓ Last here", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold,
+                    color = Color(0xFF071526), textAlign = TextAlign.Center,
+                    modifier = Modifier.background(accent, RoundedCornerShape(20.dp)).padding(horizontal = 9.dp, vertical = 4.dp))
+            }
         }
-        if (isCurrent) Text("Last here", style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -453,8 +558,8 @@ fun KidLockScreen(reason: String) {
         Text(reason, style = MaterialTheme.typography.headlineSmall, color = Color.White, textAlign = TextAlign.Center)
         Spacer(Modifier.height(32.dp))
         OutlinedButton(onClick = {
-            app.bipplay.data.ParentAccess.ask(P.Risk.HIGH, "Unlocking BipPlay now needs a parent",
-                checkProfile = Profiles.currentId) {
+            app.bipplay.data.ParentAccess.askProfile("home", "Unlocking BipPlay now needs a parent",
+                parentOnly = true) {
                 Profiles.kidLock.value = null
                 profiles.firstOrNull { it.id == "home" }?.let(Profiles::switchTo)
             }
@@ -649,12 +754,29 @@ private fun ProfileEditor(original: FamilyProfile, parentPin: String?, onClose: 
             FilterChip(selected = !p.isKid, onClick = { p = p.copy(kind = "adult") }, label = { Text("Adult") }, colors = activeChipColors())
             FilterChip(selected = p.isKid, onClick = { p = p.copy(kind = "kid") }, label = { Text("Kid") }, colors = activeChipColors())
         }
-        Text("Colour", style = MaterialTheme.typography.labelLarge)
+        Text(if (p.isKid) "Kids’ app theme" else "Profile colour", style = MaterialTheme.typography.labelLarge)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             ProfileColors.forEach { c ->
-                Box(Modifier.size(36.dp).clip(CircleShape).background(parseColor(c))
+                Box(Modifier.size(38.dp).clip(CircleShape).background(parseColor(c))
                     .border(if (p.color == c) 3.dp else 0.dp, Color.White, CircleShape)
-                    .clickable { p = p.copy(color = c) })
+                    .clickable { p = p.copy(color = c) }, contentAlignment = Alignment.Center) {
+                    if (p.color == c) Text("✓", color = Color(0xFF04222A), fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+        if (p.isKid) {
+            val preview = BipColors.scheme(false, p.color)
+            Surface(color = preview.surfaceContainer, shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.fillMaxWidth()) {
+                Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(BipColors.kidThemeName(p.color), color = preview.onSurface, fontWeight = FontWeight.Bold)
+                        Text("Applies on phone and TV", color = preview.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Box(Modifier.clip(MaterialTheme.shapes.small).background(preview.primary).padding(10.dp)) {
+                        Text("✓ Selected", color = preview.onPrimary, fontWeight = FontWeight.Bold)
+                    }
+                }
             }
         }
         Text("Picture", style = MaterialTheme.typography.labelLarge)

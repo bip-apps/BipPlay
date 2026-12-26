@@ -32,6 +32,10 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -87,6 +91,8 @@ import app.bipplay.data.YouTube
 import app.bipplay.data.isShort
 import app.bipplay.sources.SearchFilter
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import org.schabi.newpipe.extractor.Page
@@ -115,7 +121,8 @@ class SearchViewModel(private val saved: SavedStateHandle) : ViewModel() {
     /** A pasted link we can open directly. */
     var link by mutableStateOf<LinkDetect.Link?>(null)
     private var searchedQuery = ""
-    private var nextPage: Page? = null
+    private var nextPage by mutableStateOf<Page?>(null)
+    val hasMore: Boolean get() = nextPage != null
     var loadingMore by mutableStateOf(false)
         private set
     var pageError by mutableStateOf<String?>(null)
@@ -197,10 +204,15 @@ class SearchViewModel(private val saved: SavedStateHandle) : ViewModel() {
         val f = filter
         results = emptyList()
         searchJob = viewModelScope.launch {
-            runCatching { app.bipplay.data.UnifiedSearch.search(clean, f) }
-                .onSuccess {
+            runCatching {
+                app.bipplay.data.UnifiedSearch.search(clean, f) { primary ->
+                    withContext(Dispatchers.Main) {
+                        if (gate.accepts(request, Profiles.currentId)) results = primary.distinctBy(::resultKey)
+                    }
+                }
+            }.onSuccess {
                     if (!gate.accepts(request, Profiles.currentId)) return@onSuccess
-                    results = it.items
+                    results = it.items.distinctBy(::resultKey)
                     nextPage = it.nextPage
                     somethingElse = it.somethingElse
                     if (it.items.size < 3 && it.somethingElse == null) didYouMean = LocalSearch.didYouMean(clean)
@@ -243,7 +255,7 @@ class SearchViewModel(private val saved: SavedStateHandle) : ViewModel() {
             runCatching { YouTube.searchMore(queryAtRequest, page) }
                 .onSuccess {
                     if (!gate.accepts(request, Profiles.currentId)) return@onSuccess
-                    results = results + it.items
+                    results = (results + it.items).distinctBy(::resultKey)
                     nextPage = it.nextPage
                 }
                 .onFailure {
@@ -276,6 +288,10 @@ fun SearchScreen(
     val me by Profiles.current.collectAsState()
     val history by SearchHistoryStore.entries.collectAsState()
     val kid = me.isKid
+    // Filter already fetched results locally; all source and parental filters remain authoritative.
+    var kind by androidx.compose.runtime.saveable.rememberSaveable(me.id) { mutableStateOf("All") }
+    LaunchedEffect(vm.query) { kind = "All" }
+    val shown = vm.results.filter { !(Settings.hideShorts && it is ResultItem.Video && it.item.isShort) }
 
     fun done() { focus.clearFocus(); keyboard?.hide() }
     fun open(l: LinkDetect.Link) {
@@ -356,10 +372,14 @@ fun SearchScreen(
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
                 value = vm.query,
                 onValueChange = vm::onQueryChange,
-                placeholder = { Text("Search videos and podcasts, or paste a link") },
+                placeholder = { Text("Search or paste a link") },
+                shape = MaterialTheme.shapes.medium,
                 singleLine = true,
                 leadingIcon = { Icon(Icons.Default.Search, null) },
                 trailingIcon = {
@@ -378,15 +398,15 @@ fun SearchScreen(
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { submit() }),
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .weight(1f)
                     .focusRequester(field)
                     // A hardware keyboard's Enter searches too.
                     .onPreviewKeyEvent { e ->
                         if (e.type == KeyEventType.KeyDown && (e.key == Key.Enter || e.key == Key.NumPadEnter)) { submit(); true } else false
-                    }
-                    // Room for Bip, who watches the search from the top corner.
-                    .padding(start = 12.dp, top = 12.dp, bottom = 12.dp, end = if (Bip.enabled) 84.dp else 12.dp),
+                    },
             )
+            Button(onClick = ::submit, enabled = vm.query.isNotBlank()) { Text("Search") }
+            }
 
             SourceFilterRow(vm.filter, vm::pick)
 
@@ -431,13 +451,37 @@ fun SearchScreen(
                     }
                     item(key = "featured") { FeaturedSources(kid, openVideo) }
                 }
-                vm.loading -> Loading()
+                vm.loading && vm.results.isEmpty() -> Loading()
                 vm.showingResults && vm.somethingElse != null ->
                     SomethingElsePanel(vm.somethingElse!!, onIdea = { done(); vm.search(it) }, openVideo = openVideo)
                 vm.error != null -> ErrorMessage(vm.error!!) { vm.search() }
                 vm.showingResults && vm.results.isEmpty() -> EmptyMessage("No results")
                 vm.showingResults -> LazyColumn(state = listState) {
-                    items(vm.results.filter { !(Settings.hideShorts && it is ResultItem.Video && it.item.isShort) }) { item ->
+                    item(key = "result-filters") {
+                        Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
+                            Text(if (vm.loading) "${shown.size} results · checking other sources…" else "${shown.size} results loaded",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf("All", "Videos", "Channels", "Playlists").forEach { label ->
+                                    FilterChip(selected = kind == label, onClick = { kind = label },
+                                        label = { Text(label) }, colors = activeChipColors())
+                                }
+                            }
+                        }
+                    }
+                    val filtered = shown.filter { when (kind) {
+                        "Videos" -> it is ResultItem.Video
+                        "Channels" -> it is ResultItem.Channel
+                        "Playlists" -> it is ResultItem.Playlist
+                        else -> true
+                    } }
+                    if (filtered.isEmpty()) item(key = "no-type-results") {
+                        Text("No matching results loaded yet.", modifier = Modifier.padding(16.dp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    items(filtered, key = { resultKey(it) }) { item ->
                         when (item) {
                             is ResultItem.Video -> if (item.item.held) {
                                 HeldVideoRow(item.item, onOpen = { Bip.askedParent(); openVideo(item.item.url) })
@@ -445,11 +489,15 @@ fun SearchScreen(
                                 VideoRowWithMenu(
                                     item.item,
                                     onClick = { openVideo(item.item.url) },
+                                    compact = true,
                                 )
                             }
                             is ResultItem.Channel -> ChannelRow(item.item, onClick = { openChannel(item.item.url) })
                             is ResultItem.Playlist -> PlaylistRow(item.item, onClick = { openPlaylist(item.item.url) })
                         }
+                    }
+                    if (vm.hasMore && !vm.loadingMore && vm.pageError == null) item(key = "more-results") {
+                        TextButton(onClick = { vm.loadMore() }, modifier = Modifier.fillMaxWidth()) { Text("Load more") }
                     }
                     if (vm.loadingMore) item {
                         Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
@@ -480,6 +528,12 @@ fun SearchScreen(
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
     }
+}
+
+private fun resultKey(item: ResultItem): String = when (item) {
+    is ResultItem.Video -> "v:" + item.item.url
+    is ResultItem.Channel -> "c:" + item.item.url
+    is ResultItem.Playlist -> "p:" + item.item.url
 }
 
 /** "Removed" with Undo for a few seconds (instead of an "Are you sure?" dialog). */
