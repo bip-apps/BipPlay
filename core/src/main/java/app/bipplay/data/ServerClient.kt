@@ -555,9 +555,11 @@ object ServerClient {
         .put("queue", JSONArray(queue.map { (t, by) -> JSONObject().put("title", t).put("by", by ?: JSONObject.NULL) }))
 
     /** TV: registers itself and waits (up to ~25 s) for commands from a phone. */
-    fun remotePoll(device: String, name: String, kind: String, state: RemotePlayback?, ip: String? = null): List<JSONObject> {
+    fun remotePoll(device: String, name: String, kind: String, state: RemotePlayback?, ip: String? = null,
+                   supportsUpdate: Boolean = false): List<JSONObject> {
         val json = JSONObject().put("device", device).put("name", name).put("kind", kind)
             .put("state", state?.toJson() ?: JSONObject.NULL).put("ip", ip ?: JSONObject.NULL)
+            .put("supportsUpdate", supportsUpdate)
         val arr = execute(request("/remote/poll").post(json.toString().toRequestBody("application/json".toMediaType())))
             .optJSONArray("commands") ?: JSONArray()
         return (0 until arr.length()).map { arr.getJSONObject(it) }
@@ -581,7 +583,7 @@ object ServerClient {
         return (0 until arr.length()).map { arr.getJSONObject(it) }.map { d ->
             RemoteDevice(d.getString("id"), d.optString("name", "TV"), d.optString("profile"),
                 d.optJSONObject("nowPlaying")?.toPlayback(), d.optString("kind", "tv"),
-                d.optBoolean("online", true), d.optBoolean("canWake"))
+                d.optBoolean("online", true), d.optBoolean("canWake"), d.optBoolean("supportsUpdate", false))
         }
     }
 
@@ -641,7 +643,7 @@ object ServerClient {
     }
 
     /** Streams the update to [dest]; [onProgress] gets the bytes received so far. */
-    fun downloadUpdate(which: String, dest: java.io.File, onProgress: (Long) -> Unit) {
+    fun downloadUpdate(which: String, dest: java.io.File, maxBytes: Long = Long.MAX_VALUE, onProgress: (Long) -> Unit) {
         val builder = request("/app/update/download")
         val url = builder.build().url.newBuilder().addQueryParameter("which", which).build()
         client.newBuilder().readTimeout(2, TimeUnit.MINUTES).build()
@@ -654,6 +656,7 @@ object ServerClient {
                         while (true) {
                             val n = input.read(buf)
                             if (n < 0) break
+                            if (n.toLong() > maxBytes - total) throw IOException("Update exceeds expected size")
                             out.write(buf, 0, n)
                             total += n
                             onProgress(total)

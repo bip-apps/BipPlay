@@ -1268,7 +1268,8 @@ async def remote_poll(request: Request):
         profile = request.headers.get("x-bipplay-profile") or HOME
         commands = await asyncio.to_thread(
             remote_hub.poll, str(data.get("device") or ""), str(data.get("name") or "TV"),
-            str(data.get("kind") or "tv"), profile, data.get("state"), POLL_WAIT_S, str(data.get("ip") or "") or None)
+            str(data.get("kind") or "tv"), profile, data.get("state"), POLL_WAIT_S,
+            str(data.get("ip") or "") or None, data.get("supportsUpdate") is True)
     except (json.JSONDecodeError, ValueError) as e:
         raise HTTPException(status_code=400, detail=str(e))
     return {"commands": commands}
@@ -1304,6 +1305,10 @@ async def remote_command(request: Request):
         command = clean_command(data)
     except (json.JSONDecodeError, ValueError, AttributeError) as e:
         raise HTTPException(status_code=400, detail=str(e))
+    if command["type"] == "requestUpdate":
+        profile, _ = who(request)
+        if profile.get("kind") != "adult":
+            raise HTTPException(status_code=403, detail="an adult profile is required")
     result = remote_hub.send(str(data.get("target") or ""), command, str(data.get("from") or ""))
     if result is None:
         raise HTTPException(status_code=404, detail="That device is not online")

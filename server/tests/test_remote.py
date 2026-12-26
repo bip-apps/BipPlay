@@ -119,3 +119,53 @@ def test_enqueue_rename_and_queue_state():
     hub = remote.RemoteHub()
     hub.poll(TV, "TV", "tv", "home", {**STATE, "queue": [{"title": "Next one", "by": "Dad"}]}, wait_s=0)
     assert hub.list("tv")[0]["nowPlaying"]["queue"] == [{"title": "Next one", "by": "Dad"}]
+
+
+def test_update_request_is_online_capability_only_and_contains_no_url():
+    hub = remote.RemoteHub()
+    cmd = remote.clean_command({"type": "requestUpdate", "url": "https://example.invalid/anything.apk",
+                                "package": "untrusted", "force": True})
+    assert cmd == {"type": "requestUpdate"}
+    assert hub.poll(TV, "Old TV", "tv", "home", None, wait_s=0) == []
+    assert hub.send(TV, cmd) is None
+    PHONE = "phone-00000001"
+    hub.poll(PHONE, "Phone", "phone", "home", None, wait_s=0, supports_update=True)
+    assert hub.send(PHONE, cmd) is None
+    hub.poll(TV, "TV", "tv", "home", None, wait_s=0, supports_update=True, ip="192.168.1.20")
+    assert hub.list("tv")[0]["supportsUpdate"] is True
+    assert hub.send(TV, cmd, "Phone") == "sent"
+    assert hub.send(TV, cmd, "Phone") == "sent"
+    got = hub.poll(TV, "TV", "tv", "home", None, wait_s=0, supports_update=True)
+    assert len(got) == 1 and got[0]["type"] == "requestUpdate"
+    assert set(got[0]) == {"type", "from", "at"}
+    hub.devices[TV]["lastSeen"] -= remote.ONLINE_S + 1
+    assert hub.send(TV, cmd) is None  # no wake or deferred install request
+    assert hub.wake_wait(wait_s=0) == []
+
+
+def test_update_request_expires_or_is_discarded_if_tv_no_longer_supports_it():
+    hub = remote.RemoteHub()
+    cmd = remote.clean_command({"type": "requestUpdate"})
+    hub.poll(TV, "TV", "tv", "home", None, wait_s=0, supports_update=True)
+    hub.send(TV, cmd)
+    hub.queues[TV][0]["at"] -= (remote.UPDATE_REQUEST_TTL_S + 1) * 1000
+    assert hub.poll(TV, "TV", "tv", "home", None, wait_s=0, supports_update=True) == []
+    hub.send(TV, cmd)
+    assert hub.poll(TV, "TV", "tv", "kid", None, wait_s=0, supports_update=False) == []
+
+
+def test_update_command_rejects_unauthenticated_and_kid_requests(tmp_path, monkeypatch):
+    monkeypatch.setenv("BIPPLAY_DATA", str(tmp_path))
+    import importlib
+    import bipplay_server.main as main
+    importlib.reload(main)
+    from fastapi.testclient import TestClient
+    c = TestClient(main.app)
+    main.household.registry.upsert({"id": "sam", "name": "Sam", "kind": "kid"})
+    main.remote_hub.poll(TV, "TV", "tv", "home", None, wait_s=0, supports_update=True)
+    cmd = {"target": TV, "type": "requestUpdate"}
+    assert c.post("/remote/command", json=cmd).status_code == 401
+    assert c.post("/remote/command", headers={**AUTH, "X-BipPlay-Profile": "sam"}, json=cmd).status_code == 403
+    assert c.post("/remote/command", headers=AUTH, json=cmd).status_code == 200
+    assert [x["type"] for x in main.remote_hub.poll(
+        TV, "TV", "tv", "home", None, wait_s=0, supports_update=True)] == ["requestUpdate"]

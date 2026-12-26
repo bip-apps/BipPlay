@@ -244,6 +244,8 @@ fun TvApp() {
         return
     }
 
+    TvUpdateHost()
+
     // A phone sent a video here ("Play on TV"), or typed text for the search box.
     LaunchedEffect(Unit) {
         TvRemote.playRequest.collect { r ->

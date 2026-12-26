@@ -39,6 +39,7 @@ data class RemoteDevice(
     /** false: the TV's app is closed, but the home server can open it ([canWake]). */
     val online: Boolean = true,
     val canWake: Boolean = false,
+    val supportsUpdate: Boolean = false,
 )
 
 /** "Continue here?": what this profile was watching on another device. */
@@ -112,15 +113,16 @@ object RemoteLink {
      * TV: keep listening for phone commands while the app is open. [snapshot] reports what is
      * playing; it is called on the main thread.
      */
-    fun startListening(kind: String = "tv", snapshot: () -> RemotePlayback? = ::snapshot) {
+    fun startListening(kind: String = "tv", snapshot: () -> RemotePlayback? = ::snapshot,
+                       updateRequests: () -> Boolean = { false }) {
         if (loop?.isActive == true) return
         loop = scope.launch {
             while (isActive) {
                 if (!Settings.serverConfigured) { listening.value = false; delay(30_000); continue }
                 try {
-                    val state = withContext(Dispatchers.Main) { snapshot() }
+                    val (state, canUpdate) = withContext(Dispatchers.Main) { snapshot() to updateRequests() }
                     val cmds = ServerClient.remotePoll(deviceId, deviceName, kind, state,
-                        if (kind == "tv") homeAddress() else null)
+                        if (kind == "tv") homeAddress() else null, canUpdate)
                     listening.value = true
                     cmds.forEach { _commands.emit(it) }
                 } catch (e: Exception) {

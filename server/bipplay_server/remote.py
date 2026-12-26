@@ -30,9 +30,10 @@ _ID = re.compile(r"^[A-Za-z0-9-]{8,64}$")
 _URL = re.compile(r"^https://(www\.|m\.)?(youtube\.com|youtu\.be)/")
 KEYS = ("up", "down", "left", "right", "ok", "back", "playpause")
 TYPES = ("play", "pause", "resume", "seek", "seekBy", "next", "previous", "stop", "key", "text",
-         "enqueue", "rename")
+         "enqueue", "rename", "requestUpdate")
 LAST_S = 3 * 3600      # "Continue here?" offers what was watched in the last 3 hours
 WAKE_KEEP_S = 90       # commands for a TV being woken wait this long for it
+UPDATE_REQUEST_TTL_S = 30  # do not deliver stale prompts
 _IPV4 = re.compile(r"^(10|192\.168|172\.(1[6-9]|2[0-9]|3[01]))(\.\d{1,3}){2,3}$")
 
 
@@ -91,11 +92,13 @@ class RemoteHub:
         self.last: dict[str, dict[str, Any]] = {}     # profile -> last video watched, any device
         self.wake: dict[str, float] = {}              # TV home address -> asked at
 
-    def _register(self, device: str, name: str, kind: str, profile: str, state: Any, ip: str | None = None) -> None:
+    def _register(self, device: str, name: str, kind: str, profile: str, state: Any, ip: str | None = None,
+                  supports_update: bool = False) -> None:
         d = self.devices.setdefault(device, {"id": device})
         now_playing = _clean_state(state)
         d.update(name=name[:60] or "TV", kind=kind if kind in ("tv", "phone") else "tv", profile=profile,
-                 lastSeen=time.time(), nowPlaying=now_playing)
+                 lastSeen=time.time(), nowPlaying=now_playing,
+                 supportsUpdate=kind == "tv" and supports_update is True)
         if ip and _IPV4.match(ip):
             d["ip"] = ip
         self.queues.setdefault(device, deque(maxlen=MAX_QUEUE))
@@ -104,14 +107,15 @@ class RemoteHub:
                                   "device": device, "deviceName": d["name"], "kind": d["kind"], "at": time.time()}
 
     def poll(self, device: str, name: str, kind: str, profile: str, state: Any,
-             wait_s: float = POLL_WAIT_S, ip: str | None = None) -> list[dict[str, Any]]:
+             wait_s: float = POLL_WAIT_S, ip: str | None = None,
+             supports_update: bool = False) -> list[dict[str, Any]]:
         """Called by a TV (or a phone with BipPlay open): registers it, stores its state, waits
         for commands."""
         if not _ID.match(device or ""):
             raise ValueError("invalid device id")
         deadline = time.time() + wait_s
         with self.lock:
-            self._register(device, name, kind, profile, state, ip)
+            self._register(device, name, kind, profile, state, ip, supports_update)
             # Commands kept for a TV that was being woken: drop them if it took too long.
             now = time.time()
             q = self.queues[device]
@@ -120,7 +124,10 @@ class RemoteHub:
             while not self.queues[device] and time.time() < deadline:
                 self.lock.wait(timeout=max(0.0, deadline - time.time()))
                 self.devices[device]["lastSeen"] = time.time()
-            commands = list(self.queues[device])
+            now_ms = int(time.time() * 1000)
+            commands = [c for c in self.queues[device] if c.get("type") != "requestUpdate"
+                        or (self.devices[device].get("supportsUpdate")
+                            and 0 <= now_ms - c.get("at", 0) <= UPDATE_REQUEST_TTL_S * 1000)]
             self.queues[device].clear()
             return commands
 
@@ -131,6 +138,14 @@ class RemoteHub:
             d = self.devices.get(target)
             if d is None:
                 return None
+            # An update invitation never wakes a sleeping TV or crosses to a phone.
+            # Strip all caller-supplied payloads (including URLs) before queuing.
+            if command.get("type") == "requestUpdate":
+                if d.get("kind") != "tv" or not d.get("supportsUpdate") or not self.online(d):
+                    return None
+                if any(c.get("type") == "requestUpdate" for c in self.queues[target]):
+                    return "sent"
+                command = {"type": "requestUpdate"}
             entry = {**command, "from": sender[:60], "at": int(time.time() * 1000)}
             if self.online(d):
                 self.queues[target].append(entry)
@@ -168,7 +183,8 @@ class RemoteHub:
     def list(self, kind: str | None = None) -> list[dict[str, Any]]:
         with self.lock:
             out = [{k: d[k] for k in ("id", "name", "kind", "profile", "nowPlaying")}
-                   | {"online": self.online(d), "canWake": d.get("kind") == "tv" and bool(d.get("ip"))}
+                   | {"online": self.online(d), "canWake": d.get("kind") == "tv" and bool(d.get("ip")),
+                      "supportsUpdate": d.get("supportsUpdate", False) and self.online(d)}
                    for d in self.devices.values() if kind is None or d.get("kind") == kind]
         # Online devices, plus TVs whose app is closed but that the helper can open.
         return sorted([d for d in out if d["online"] or d["canWake"]],

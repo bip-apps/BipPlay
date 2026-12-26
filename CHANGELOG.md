@@ -6,6 +6,10 @@ build number: the number of commits in git. Format: [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [0.30.0] - Unreleased candidate
+
+- Send an update check from the phone TV remote to an online, compatible TV on your home server. The TV requires local approval and validates update size, SHA-256, package, build and signing identity before Android installation.
+
 ## [0.29.0] - 2026-12-26
 
 - Large, image-first home tiles and responsive profile selection; coordinated kids' themes, distinct selected and remote-focus states, subtle motion respecting system animation settings.

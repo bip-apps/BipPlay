@@ -64,7 +64,7 @@ class TvActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         if (!isChangingConfigurations) stoppedAt = System.currentTimeMillis()
-        if (!isChangingConfigurations) TvRemote.stop()
+        if (!isChangingConfigurations) { TvRemote.stop(); TvUpdate.dismiss() }
         // Leaving the TV app stops the video; nobody listens to a TV in the background.
         if (!isChangingConfigurations) {
             PlayerConnection.stop()

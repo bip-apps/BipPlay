@@ -2,6 +2,9 @@
 <!-- BipPlay TV: Fire TV / Android TV. Permissions and services come from :core. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- Local confirmation and Android installer are required for TV updates. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
     <!-- TVs have no touchscreen; leanback is optional so Fire TV and Android TV both accept it. -->
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <uses-feature android:name="android.software.leanback" android:required="false" />
@@ -30,6 +33,14 @@
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.updates"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/update_paths" />
+        </provider>
 
         <!-- Set up by the home server over adb (address + token): nothing to type on the TV.
              WRITE_SECURE_SETTINGS is held only by adb/system, so other apps can't call it. -->

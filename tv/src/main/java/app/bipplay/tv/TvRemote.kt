@@ -22,12 +22,15 @@ object TvRemote {
     /** Text a phone typed for the search box. */
     val searchText = MutableStateFlow<String?>(null)
 
-    fun start() = RemoteLink.startListening("tv")
+    fun start() = RemoteLink.startListening("tv", updateRequests = { TvUpdate.canAccept })
 
     fun stop() = RemoteLink.stopListening()
 
     /** Runs one command on the main thread. */
     fun handle(activity: ComponentActivity, cmd: JSONObject) {
+        // Do not let a phone emulate the OK/Back buttons on the local update or PIN confirmation.
+        if (TvUpdate.active) return
+        if (cmd.optString("type") == "requestUpdate") { TvUpdate.request(); return }
         val c = PlayerConnection.controller.value
         val from = cmd.optString("from").takeIf { it.isNotBlank() }
         when (cmd.optString("type")) {

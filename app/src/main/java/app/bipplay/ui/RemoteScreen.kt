@@ -178,6 +178,8 @@ fun RemoteScreen(openVideo: (String) -> Unit) {
     val scope = rememberCoroutineScope()
     var failure by remember { mutableStateOf<String?>(null) }
     var text by rememberSaveable { mutableStateOf("") }
+    var updateSending by remember { mutableStateOf(false) }
+    var updateStatus by remember(tv?.id) { mutableStateOf<String?>(null) }
 
     fun send(command: JSONObject) {
         val target = tv ?: return
@@ -216,6 +218,29 @@ fun RemoteScreen(openVideo: (String) -> Unit) {
                     leadingIcon = { Icon(Icons.Default.Tv, null) }, colors = activeChipColors())
             }
         } else Text(list.first().name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.fillMaxWidth())
+
+        // A request never sends a link or installs anything on the TV.
+        if (!app.bipplay.data.Profiles.isKid && !app.bipplay.data.Profiles.isGuest) {
+            tv?.let { target ->
+                OutlinedButton(
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = target.online && target.supportsUpdate && !updateSending,
+                    onClick = {
+                        updateSending = true
+                        updateStatus = null
+                        scope.launch {
+                            runCatching { RemoteLink.send(target.id, cmd("requestUpdate")) }
+                                .onSuccess { updateStatus = "Request sent to ${target.name}. Confirm on the TV with its remote." }
+                                .onFailure { updateStatus = "Couldn't send: ${it.friendly()}" }
+                            updateSending = false
+                        }
+                    },
+                ) { Text(if (updateSending) "Sending…" else "Check for update on ${target.name}") }
+                if (!target.supportsUpdate) Text("Open the updated BipPlay TV app in an adult profile to use this.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                updateStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.fillMaxWidth()) }
+            }
+        }
 
         // What the TV plays + "Take back here".
         tv?.nowPlaying?.let { np ->
