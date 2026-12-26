@@ -72,7 +72,7 @@ quality limit is below the home copy (e.g. 480p) gets normal streams instead. A 
 (`BIPPLAY_PREFETCH_LOW_HEIGHT`, `0` = off): phones away from home or on a slow link get that one.
 `/profiles` shares the home Wi-Fi address (`BIPPLAY_LAN_ADDRESS`), which phones use while at home.
 Space is capped at
-`BIPPLAY_PREFETCH_GB` (default 30) and the disk always keeps `BIPPLAY_PREFETCH_MIN_FREE_GB` (20) free.
+`BIPPLAY_PREFETCH_GB` (default 8) (at most 12 new copies per night by default; configurable with `BIPPLAY_PREFETCH_MAX_PER_NIGHT`), and the disk always keeps `BIPPLAY_PREFETCH_MIN_FREE_GB` (20) free.
 Finished videos go first, then videos nobody is likely to watch, then the least recently used.
 A night stops early if YouTube asks for a bot check. Files live in the data volume under `prefetch/`.
 
@@ -84,7 +84,7 @@ Turning it on: Keeps copies for your household only, where your country's law al
 Phones and TVs report how each engine did (NewPipe, BipPlay, home server): every stream lookup
 (ok / failed, time, error *category*) and every played video (stalls, time to first frame).
 No video URLs or error texts are kept. The server also runs a real yt-dlp extraction every
-`BIPPLAY_PROBE_MINUTES` (default 30); after two failures in a row that aren't a bot check it
+`BIPPLAY_PROBE_MINUTES` (default 8); after two failures in a row that aren't a bot check it
 updates yt-dlp right away (instead of waiting for the daily check).
 
 `GET /engine-health` returns, for the whole household, a recency-weighted score and status per

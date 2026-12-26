@@ -23,7 +23,7 @@ Plan about **45 minutes** the first time. You don't need to be an expert: copy a
 |---|---|
 | A computer that stays on | Any 64-bit Linux machine: an old PC or laptop, a mini-PC, or a Raspberry Pi 5. Ubuntu 22.04 or newer is the easiest. |
 | Memory | **4 GB** at least (8 GB is better: the kids checks use small AI models). |
-| Disk | **50 GB** free (30 GB of it for "instant play" downloads; you can lower that). |
+| Disk | **50 GB** free (8 GB of it by default for "instant play" downloads; you can lower that). |
 | Internet | The normal home connection. Nothing is opened to the internet. |
 | A free **Tailscale** account | The private, encrypted link between your phones/TVs and the server (free for families). |
 
