@@ -13,6 +13,18 @@ home server of your own that syncs everything between your devices.
 > own risk and are responsible for how you use it.
 > [Legal notice](LEGAL.md) · [Privacy](PRIVACY.md) · [Security](SECURITY.md) · [License (GPL-3.0-or-later)](LICENSE)
 
+## Download the apps
+
+| Distribution | Phone and TV |
+|---|---|
+| New public preview (fresh install only) | [BipPlay 0.29.0](https://github.com/bip-apps/BipPlay/releases/tag/v0.29.0-migration.1) |
+| Previous stable | [BipPlay 0.22.1](https://github.com/bip-apps/BipPlay/releases/tag/v0.22.1) |
+
+Both phone and TV APKs and SHA-256 checksums are available from the preview release page.
+**Already have BipPlay? Keep your current installation.** The preview was signed with a new public-release key and cannot update older installations in place. Uninstalling can erase local-only data. Do not uninstall just to try the preview. Physical phone/TV acceptance remains pending. The default branch continues to describe the stable source; the preview source is [here](https://github.com/bip-apps/BipPlay/tree/release/public-0.29.0).
+
+Official installation guide: [Bip apps](https://bip-apps.github.io/) · [TV installation](https://bip-apps.github.io/tv/).
+
 ## Features
 
 **Phone and TV apps**
