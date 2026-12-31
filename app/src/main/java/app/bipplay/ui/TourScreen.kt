@@ -122,7 +122,7 @@ fun TourScreen(onDone: () -> Unit, onChoose: ((TourChoice) -> Unit)? = null) {
 }
 
 /** What the person picked on the last page of the tour. */
-enum class TourChoice { JUST_ME, JOIN_FAMILY, KIDS }
+enum class TourChoice { JUST_ME, JOIN_FAMILY, KIDS, SETUP_HOME }
 
 /** "How will you use it?": three big, plain choices, each one going straight to the right place. */
 @Composable
@@ -137,6 +137,7 @@ private fun ChoosePage(onChoose: (TourChoice) -> Unit) {
             color = colors.onSurfaceVariant, textAlign = TextAlign.Center)
         ChoiceCard("🙂", "Just me", "Pick a few things you like: your feed starts from there.") { onChoose(TourChoice.JUST_ME) }
         ChoiceCard("👨‍👩‍👧", "Join my family", "Scan the invite QR code from your family's home server.") { onChoose(TourChoice.JOIN_FAMILY) }
+        ChoiceCard("🏠", "Set up a new home", "Check your own Linux computer using its secure setup code.") { onChoose(TourChoice.SETUP_HOME) }
         ChoiceCard("🧒", "For my kids", "Make a profile for each kid, with the channels you allow and a bedtime.") { onChoose(TourChoice.KIDS) }
     }
 }

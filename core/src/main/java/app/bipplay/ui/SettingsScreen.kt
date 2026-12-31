@@ -146,7 +146,7 @@ private fun searchSettings(query: String, onTv: Boolean, phone: Boolean): List<S
 fun SettingsScreen(openFamily: (() -> Unit)? = null, openTour: (() -> Unit)? = null,
                    openSharedOutside: (() -> Unit)? = null,
                    /** "help": open straight on Help & check-up and run Check everything (from a problem screen). */
-                   start: String? = null) {
+                   start: String? = null, openProvision: (() -> Unit)? = null) {
     // Kids can't change settings (server, engines...) without a parent.
     var parentOk by remember { mutableStateOf(!app.bipplay.data.Profiles.isKid) }
     if (!parentOk) {
@@ -184,7 +184,7 @@ fun SettingsScreen(openFamily: (() -> Unit)? = null, openTour: (() -> Unit)? = n
                 SettingsPage.FAMILY -> FamilyPage(openFamily, openSharedOutside, onTv)
                 SettingsPage.PRIVACY -> PrivacyPage()
                 SettingsPage.PLAYBACK -> PlaybackPage(onTv)
-                SettingsPage.SERVER -> ServerPage()
+                SettingsPage.SERVER -> ServerPage(openProvision)
                 SettingsPage.ENGINES -> Group(null) { VideoEnginesSection() }
                 SettingsPage.HELP -> HelpPage(openTour, autoCheck = start == "help", openPage = { pageName = it.name })
             }
@@ -336,7 +336,7 @@ private fun PlaybackPage(onTv: Boolean) {
 }
 
 @Composable
-private fun ServerPage() {
+private fun ServerPage(openProvision: (() -> Unit)?) {
     val scope = rememberCoroutineScope()
     val syncStatus by SyncManager.status.collectAsState()
     var serverUrl by remember { mutableStateOf(Settings.serverUrl) }
@@ -361,6 +361,9 @@ private fun ServerPage() {
     }
 
     Group("Connection") {
+        if (openProvision != null && !app.bipplay.data.Profiles.isKid) {
+            OutlinedButton(onClick = openProvision, modifier = Modifier.fillMaxWidth()) { Text("Set up a new Bip Home") }
+        }
         Text(if (Settings.serverConfigured) syncStatus.ifBlank { "Connected" } else "Not connected. BipPlay works without a home server.",
             style = MaterialTheme.typography.bodyMedium)
         // Easiest: join a circle (scan the QR code a family member's phone shows: an invite or a

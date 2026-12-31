@@ -168,6 +168,8 @@ fun BipPlayApp(pendingLink: MutableStateFlow<ExternalLink?>) {
         ))
     }
     var showJoinFromTour by rememberSaveable { mutableStateOf(false) }
+    var showProvision by remember { mutableStateOf(false) }
+    if (showProvision && !app.bipplay.data.Profiles.isKid) app.bipconnect.ProvisionHomeDialog { showProvision = false }
     if (showTour) {
         val finish = { app.bipplay.data.Settings.tourSeen = true; showTour = false }
         // A full-screen dialog: its own window, so nothing behind it can be tapped or read out.
@@ -181,6 +183,7 @@ fun BipPlayApp(pendingLink: MutableStateFlow<ExternalLink?>) {
                 when (choice) {
                     TourChoice.JUST_ME -> nav.navigate("interests") { launchSingleTop = true }
                     TourChoice.JOIN_FAMILY -> showJoinFromTour = true
+                    TourChoice.SETUP_HOME -> showProvision = true
                     TourChoice.KIDS -> nav.navigate("family") { launchSingleTop = true }
                 }
             })
@@ -304,10 +307,12 @@ fun BipPlayApp(pendingLink: MutableStateFlow<ExternalLink?>) {
                 composable("podcasts") { PodcastsScreen(openVideo = nav::openVideo) }
                 composable("settings") {
                     SettingsScreen(openFamily = { nav.navigate("family") }, openTour = { showTour = true },
+                        openProvision = { showProvision = true },
                         openSharedOutside = { nav.navigate("outside") { launchSingleTop = true } })
                 }
                 composable("checkup") {
                     SettingsScreen(openFamily = { nav.navigate("family") }, openTour = { showTour = true },
+                        openProvision = { showProvision = true },
                         openSharedOutside = { nav.navigate("outside") { launchSingleTop = true } }, start = "help")
                 }
                 composable("family") { FamilyScreen() }
