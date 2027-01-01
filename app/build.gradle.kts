@@ -93,6 +93,8 @@ kotlin {
 }
 
 dependencies {
+    // Phone-only SSH provisioning transport (never included in the TV app).
+    implementation("com.github.mwiede:jsch:2.28.9")
     coreLibraryDesugaring(libs.desugar)
 
     // Engines, player, sync, likes, "For you" and shared screens (also used by :tv).

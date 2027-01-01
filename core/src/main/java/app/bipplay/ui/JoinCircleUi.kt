@@ -49,6 +49,7 @@ fun JoinCircleDialog(onDismiss: () -> Unit) {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("A circle is a family's home server: your likes, history and suggestions follow you, " +
                     "and the family's TVs and phones work together.", style = MaterialTheme.typography.bodySmall)
+                app.bipconnect.NearbyHomes(enabled = !busy)
                 val scan = Pairing.scanner
                 if (scan != null) {
                     Text("Ask someone in the family to show a QR code (Family → Invite someone, or Settings → " +
