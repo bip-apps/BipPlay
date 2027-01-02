@@ -1,5 +1,7 @@
 package app.bipconnect
 
+import app.bipplay.connect.BoxOwnership
+
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
