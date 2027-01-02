@@ -1,5 +1,7 @@
 package app.bipconnect
 
+import app.bipplay.connect.BoxOwnership
+
 import android.content.Context
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
